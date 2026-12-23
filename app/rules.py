@@ -372,7 +372,7 @@ def stand_out(people: list[dict]) -> None:
                 rare.append((others, c["label"]))
         if rare and min(rare)[0] < (len(people) - 1) / 2:
             others, label = min(rare)
-            p["stands_out"] = f"{label}: {'nobody else' if not others else f'only {others} other' + ('s' if others > 1 else '')} in this list of {len(people)} shows this."
+            p["stands_out"] = f"{label}: {'nobody else' if not others else f'only {others} other' + ('s' if others > 1 else '')} in this list of {len(people)} {'show' if others > 1 else 'shows'} this."
 
 
 # ---------- job description -> suggested requirements ----------
