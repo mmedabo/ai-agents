@@ -1,0 +1,8 @@
+# Client files and resumes hold personal data. Never commit them.
+client-data/
+*.db
+.env
+.DS_Store
+__pycache__/
+.venv/
+node_modules/
