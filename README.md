@@ -20,6 +20,15 @@ To make invented resumes for a demo: `pip install -r requirements-dev.txt`, then
 
 To install it on a server or in Microsoft Teams, read [INSTALL.md](INSTALL.md).
 
+## How it feels
+
+- **Home** shows the pile of resumes that wait, and a chair for each position.
+- **One by one:** the resume lies on the desk, with a highlighter stroke on each line that proves something. Choose **Shortlist** (S), **Ask first** (A) or **Not now** (N). **Undo** takes the last choice back.
+- **Everyone** shows all people in columns, and the needs of the job as one sentence. Drag a need to make it more or less important.
+- **Teach:** mark words in a resume and choose what they count as. The app uses them for all your resumes.
+
+The interface is in `app/static`: `desk.js`, `desk.css` and two typefaces with an open license. It has no build step.
+
 ## Who sees what
 
 - **Jobs** are shared. All HR people can add, change and copy them.

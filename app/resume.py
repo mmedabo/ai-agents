@@ -106,6 +106,7 @@ class Line:
     end: int
     text: str
     section: str
+    heading: bool = False
 
 
 @dataclass
@@ -133,7 +134,7 @@ class Resume:
                 if m and (m["rest"] or len(plain) < 45):
                     section, only = name, name
                     break
-            self.lines.append(Line(at, at + len(raw), raw, only or section))
+            self.lines.append(Line(at, at + len(raw), raw, only or section, only is not None and not m["rest"]))
             at += len(raw) + 1
         self.jobs = self._jobs()
 

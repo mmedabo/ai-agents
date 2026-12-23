@@ -8,12 +8,13 @@ import secrets
 import sqlite3
 import threading
 from contextlib import closing
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import numpy as np
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from pydantic import BaseModel
@@ -38,6 +39,7 @@ SAFETY = {"Content-Security-Policy": "default-src 'self'; script-src 'self' 'uns
           "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"}
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"))
 _scan = threading.Lock()
 setup_code = secrets.token_hex(4)  # shown where the app starts; needed for the first account
 
@@ -59,9 +61,13 @@ def start() -> None:
                 positions INTEGER DEFAULT 1, hired INTEGER DEFAULT 0, created TEXT);
             CREATE TABLE IF NOT EXISTS resumes(id INTEGER PRIMARY KEY, job INTEGER REFERENCES jobs(id) ON DELETE CASCADE,
                 owner INTEGER REFERENCES users(id) ON DELETE CASCADE, filename TEXT, sha TEXT, received TEXT, text TEXT, starts TEXT, vectors BLOB,
-                shortlist INTEGER DEFAULT 0, removed INTEGER DEFAULT 0, UNIQUE(job, owner, sha));
+                decision TEXT, decided TEXT, said TEXT, removed INTEGER DEFAULT 0, UNIQUE(job, owner, sha));
             CREATE TABLE IF NOT EXISTS confirmed(resume INTEGER REFERENCES resumes(id) ON DELETE CASCADE, key TEXT, value INTEGER, PRIMARY KEY(resume, key));
             CREATE TABLE IF NOT EXISTS settings(name TEXT PRIMARY KEY, value TEXT);""")
+        if "decision" not in {c["name"] for c in con.execute("PRAGMA table_info(resumes)")}:  # a database from before the decisions
+            for column in ("decision", "decided", "said"):
+                con.execute(f"ALTER TABLE resumes ADD COLUMN {column} TEXT")
+            con.execute("UPDATE resumes SET decision = 'shortlist' WHERE shortlist")
 
 
 def setting(con, name: str) -> str | None:
@@ -171,25 +177,25 @@ def scan(con, job: dict) -> None:
                 take_in(con, job["id"], job["creator"], path.name, path.read_bytes())
 
 
-def results(con, job: dict, owner: int) -> tuple[list[dict], dict[int, Resume]]:
-    """The people of one HR user, sorted, with the reasons."""
+def results(con, job: dict, owner: int, one: int | None = None) -> tuple[list[dict], dict[int, Resume]]:
+    """The people of one HR user, sorted, with the reasons. With one: only that resume."""
     use_words(con, owner)
-    rows = con.execute("SELECT * FROM resumes WHERE job = ? AND owner = ? AND NOT removed", (job["id"], owner)).fetchall()
+    rows = con.execute("SELECT * FROM resumes WHERE job = ? AND owner = ? AND NOT removed AND id = coalesce(?, id)", (job["id"], owner, one)).fetchall()
     marks: dict[int, dict] = {}
     for m in con.execute("SELECT c.* FROM confirmed c JOIN resumes r ON r.id = c.resume WHERE r.job = ? AND r.owner = ?", (job["id"], owner)):
         marks.setdefault(m["resume"], {})[m["key"]] = bool(m["value"])
     company_rules, today = company(con), datetime.now().date().isoformat()
     people, resumes = [], {}
     for row in rows:
-        base = {"id": row["id"], "file": row["filename"], "received": row["received"], "shortlist": bool(row["shortlist"]), "today": row["received"][:10] == today}
+        base = {"id": row["id"], "file": row["filename"], "received": row["received"], "decision": row["decision"], "today": row["received"][:10] == today}
         if not row["text"]:
-            people.append({**base, "name": row["filename"], "tier": "unread", "score": None, "checks": [], "flags": [], "notes": [], "breakdown": [], "text": "",
+            people.append({**base, "name": row["filename"], "tier": "unread", "score": None, "checks": [], "flags": [], "notes": [], "breakdown": [], "text": "", "heads": [],
                            "verdict": "I could not read this file. It can be a scan or a photo. Please open it, or ask for a Word or PDF copy."})
             continue
         r = resumes[row["id"]] = Resume(row["text"], row["filename"])
         starts = json.loads(row["starts"])
         vectors = (starts, np.frombuffer(row["vectors"], np.float32).reshape(len(starts), -1)) if row["vectors"] and model.ready() else None
-        people.append({**base, "name": r.name, "text": r.text, **rules.screen(r, job["criteria"], company_rules, job["off"], marks.get(row["id"], {}), vectors)})
+        people.append({**base, "name": r.name, "text": r.text, "heads": [l.start for l in r.lines if l.heading], **rules.screen(r, job["criteria"], company_rules, job["off"], marks.get(row["id"], {}), vectors)})
     order = list(TIERS)
     people.sort(key=lambda p: (order.index(p["tier"]), -(p["score"] or 0), p["name"]))
     for n, p in enumerate(people, 1):
@@ -203,8 +209,8 @@ def shortlist(con, job: dict) -> list[dict]:
     out = []
     if job["filled"]:
         return []
-    for owner, name in con.execute("SELECT DISTINCT u.id, u.name FROM resumes r JOIN users u ON u.id = r.owner WHERE r.job = ? AND r.shortlist AND NOT r.removed", (job["id"],)).fetchall():
-        out += [{**p, "sender": name} for p in results(con, job, owner)[0] if p["shortlist"]]
+    for owner, name in con.execute("SELECT DISTINCT u.id, u.name FROM resumes r JOIN users u ON u.id = r.owner WHERE r.job = ? AND r.decision = 'shortlist' AND NOT r.removed", (job["id"],)).fetchall():
+        out += [{**p, "sender": name} for p in results(con, job, owner)[0] if p["decision"] == "shortlist"]
     out.sort(key=lambda p: (-(p["score"] or 0), p["name"]))
     for n, p in enumerate(out, 1):
         p["rank"] = n
@@ -231,7 +237,7 @@ async def guard(request: Request, call_next):
         if user["role"] == "viewer" and changes and path not in VIEWER_MAY_SEND:
             return refuse(403, "You can look at the shortlist, but you cannot change it.")
     response = await call_next(request)
-    response.headers.update(SAFETY | ({"Cache-Control": "no-store"} if path.startswith("/api/") else {}))
+    response.headers.update(SAFETY | {"Cache-Control": "no-store" if path.startswith("/api/") else "no-cache"})
     return response
 
 
@@ -243,11 +249,6 @@ async def refused(_, error):
 @app.get("/")
 def page():
     return FileResponse(Path(__file__).parent / "static" / "index.html")
-
-
-@app.get("/teams.js")
-def teams_library():
-    return FileResponse(Path(__file__).parent / "static" / "MicrosoftTeams.min.js")
 
 
 # ---------- sign in ----------
@@ -372,7 +373,7 @@ def all_jobs(con) -> list[dict]:
     today, jobs = datetime.now().date(), []
     for row in con.execute("SELECT id FROM jobs ORDER BY filled IS NOT NULL, id DESC").fetchall():
         job = get_job(con, row["id"])
-        job["received"], job["listed"] = con.execute("SELECT count(*), coalesce(sum(shortlist), 0) FROM resumes WHERE job = ? AND NOT removed", (job["id"],)).fetchone()
+        job["received"], job["listed"] = con.execute("SELECT count(*), coalesce(sum(decision = 'shortlist'), 0) FROM resumes WHERE job = ? AND NOT removed", (job["id"],)).fetchone()
         job["days"] = ((datetime.fromisoformat(job["filled"]).date() if job["filled"] else today) - datetime.fromisoformat(job["created"]).date()).days
         jobs.append(job)
     return jobs
@@ -383,13 +384,15 @@ def state(request: Request):
     with closing(db()) as con:
         user, today = me(request, con), datetime.now().date().isoformat()
         if user["role"] == "viewer":
-            return {"me": user, "jobs": [{**j, "count": j["listed"], "today": 0} for j in all_jobs(con)]}
+            return {"me": user, "jobs": [{**j, "count": j["listed"], "today": 0, "waiting": 0} for j in all_jobs(con)]}
         for row in con.execute("SELECT id FROM jobs").fetchall():
             scan(con, get_job(con, row["id"]))
         jobs = all_jobs(con)
         for job in jobs:
-            job["count"], job["today"] = con.execute("SELECT count(*), coalesce(sum(substr(received, 1, 10) = ?), 0) FROM resumes WHERE job = ? AND owner = ? AND NOT removed", (today, job["id"], user["id"])).fetchone()
-        return {"me": user, "jobs": jobs, "company": company(con), "inbox": str(INBOX), "places": list(PLACES), "languages": list(LANGUAGES), "model": model.ready()}
+            job["count"], job["today"], job["waiting"] = con.execute("SELECT count(*), coalesce(sum(substr(received, 1, 10) = ?), 0), coalesce(sum(decision IS NULL), 0) FROM resumes WHERE job = ? AND owner = ? AND NOT removed", (today, job["id"], user["id"])).fetchone()
+        week = con.execute("""SELECT count(*) AS reviewed, coalesce(sum((said = 'good' AND decision = 'no') OR (said = 'no' AND decision = 'shortlist')), 0) AS differed
+            FROM resumes WHERE owner = ? AND NOT removed AND decision IS NOT NULL AND decided >= ?""", (user["id"], (datetime.now() - timedelta(days=7)).isoformat())).fetchone()
+        return {"me": user, "week": dict(week), "jobs": jobs, "company": company(con), "inbox": str(INBOX), "places": list(PLACES), "languages": list(LANGUAGES), "model": model.ready()}
 
 
 @app.get("/api/positions/excel")
@@ -437,6 +440,8 @@ def show_job(job_id: int, request: Request):
             c["label"], c["name"] = req["label"], req.get("name", req["label"])
             c["words"] = list({w.lstrip("=~").lower(): w.lstrip("=~") for w in req["terms"] if w.lstrip("=~").lower() != c["name"].lower()}.values()) if req["kind"] == "skill" else None
             c["learned"] = mine.get(c["name"], [])
+            # the word group that HR can add to by marking words in a resume
+            c["teach"] = (c["name"] if req["kind"] == "skill" else req["topic"] if req["kind"] == "years" else "").split(" or ")[0]
         return {"job": job, "people": people}
 
 
@@ -500,7 +505,7 @@ def delete_resume(resume_id: int, request: Request):
     """Delete the content of a resume. Keep only its fingerprint, so the folder scan does not add it again."""
     with closing(db()) as con, con:
         own_resume(con, resume_id, request.state.user)
-        con.execute("UPDATE resumes SET removed = 1, shortlist = 0, text = '', filename = '', starts = '[]', vectors = NULL WHERE id = ?", (resume_id,))
+        con.execute("UPDATE resumes SET removed = 1, decision = NULL, text = '', filename = '', starts = '[]', vectors = NULL WHERE id = ?", (resume_id,))
         con.execute("DELETE FROM confirmed WHERE resume = ?", (resume_id,))
         drop_unused_files(con)
     return {"ok": True}
@@ -510,7 +515,7 @@ def delete_resume(resume_id: int, request: Request):
 def original(resume_id: int, request: Request):
     with closing(db()) as con:
         if request.state.user["role"] == "viewer":
-            row = con.execute("SELECT r.* FROM resumes r JOIN jobs j ON j.id = r.job WHERE r.id = ? AND r.shortlist AND NOT r.removed AND j.filled IS NULL", (resume_id,)).fetchone()
+            row = con.execute("SELECT r.* FROM resumes r JOIN jobs j ON j.id = r.job WHERE r.id = ? AND r.decision = 'shortlist' AND NOT r.removed AND j.filled IS NULL", (resume_id,)).fetchone()
             if not row:
                 raise HTTPException(404, "This resume does not exist.")
         else:
@@ -534,18 +539,20 @@ def confirm(resume_id: int, body: Confirm, request: Request):
     return {"ok": True}
 
 
-class Shortlist(BaseModel):
-    ids: list[int]
-    on: bool
+class Decide(BaseModel):
+    decision: str | None
 
 
-@app.post("/api/shortlist")
-def change_shortlist(body: Shortlist, request: Request):
-    """HR decides who goes to the shortlist. Nobody goes there by themselves."""
+@app.post("/api/resumes/{resume_id}/decide")
+def decide(resume_id: int, body: Decide, request: Request):
+    """HR decides: shortlist, ask or no. The app never decides. It keeps what it said, to compare later."""
+    if body.decision not in ("shortlist", "ask", "no", None):
+        raise HTTPException(400, "This decision does not exist.")
     with closing(db()) as con, con:
-        for resume_id in body.ids:
-            own_resume(con, resume_id, request.state.user)
-            con.execute("UPDATE resumes SET shortlist = ? WHERE id = ?", (int(body.on), resume_id))
+        user = request.state.user
+        job = open_job(con, own_resume(con, resume_id, user)["job"])
+        said = results(con, job, user["id"], resume_id)[0][0]["tier"]
+        con.execute("UPDATE resumes SET decision = ?, decided = ?, said = ? WHERE id = ?", (body.decision, datetime.now().isoformat(timespec="seconds"), said, resume_id))
     return {"ok": True}
 
 

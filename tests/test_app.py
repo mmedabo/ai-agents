@@ -277,7 +277,7 @@ def test_jobs_are_shared_and_results_are_private(client):
     assert omar.get(f"/api/resumes/{theirs}/file").status_code == 404
     assert omar.delete(f"/api/resumes/{theirs}").status_code == 404
     assert omar.post(f"/api/resumes/{theirs}/confirm", json={"key": "U4", "value": True}).status_code == 404
-    assert omar.post("/api/shortlist", json={"ids": [theirs], "on": True}).status_code == 404
+    assert omar.post(f"/api/resumes/{theirs}/decide", json={"decision": "shortlist"}).status_code == 404
     assert omar.get("/api/users").status_code == 403
     # the same file is a separate resume for each person
     data = (client.cv / "Marcus Lee.pdf").read_bytes()
@@ -292,11 +292,54 @@ def test_jobs_are_shared_and_results_are_private(client):
     assert "SAP" in [c["text"] for c in client.get(f"/api/jobs/{client.job}").json()["job"]["criteria"]]
 
 
+def decide(c, name, what):
+    return c.post(f"/api/resumes/{c.people()[name]['id']}/decide", json={"decision": what})
+
+
+def test_hr_decides_and_the_app_keeps_count(client):
+    state = lambda: client.get("/api/state").json()
+    assert state()["jobs"][0]["waiting"] == 9 and state()["week"] == {"reviewed": 0, "differed": 0}
+    decide(client, "Tan Wei Ling", "shortlist"), decide(client, "Marcus Lee", "ask")
+    assert state()["jobs"][0]["waiting"] == 7 and state()["week"] == {"reviewed": 2, "differed": 0}
+    decide(client, "Priya Nair", "shortlist")  # the app said: not a fit
+    assert state()["week"] == {"reviewed": 3, "differed": 1}
+    decide(client, "Priya Nair", None)
+    assert state()["jobs"][0]["waiting"] == 7 and client.people()["Priya Nair"]["decision"] is None
+    assert decide(client, "Priya Nair", "hire").status_code == 400
+
+
+def test_marked_words_teach_a_years_requirement_too(client):
+    job = client.get(f"/api/jobs/{client.job}").json()["job"]
+    assert {c["label"]: c["teach"] for c in job["criteria"]} == {"Diploma or higher": "", "2 to 5 years in Procurement or Order management": "Procurement", "Excel": "Excel", "Mandarin": "", "Telecom": "Telecom"}
+    years = lambda: next(c["status"] for c in client.people()["Nur Hidayah"]["checks"] if c["kind"] == "years")
+    assert years() == "missing"
+    client.post("/api/words", json={"label": "Procurement", "word": "Bought office items"})
+    assert years() == "no"  # the job counts now, and it lasted 8 months
+
+
+def test_headings_are_marked(client):
+    p = client.people()["Marcus Lee"]
+    assert [p["text"][s:].split("\n")[0] for s in p["heads"]] == ["Employment History", "Education"]
+
+
+def test_a_database_without_decisions_still_opens(tmp_path, monkeypatch):
+    import sqlite3
+    monkeypatch.setenv("HR_DATA", str(tmp_path))
+    con = sqlite3.connect(tmp_path / "desk.db")
+    con.execute("CREATE TABLE resumes(id INTEGER PRIMARY KEY, job INTEGER, owner INTEGER, filename TEXT, sha TEXT, received TEXT, text TEXT, starts TEXT, vectors BLOB, shortlist INTEGER DEFAULT 0, removed INTEGER DEFAULT 0)")
+    con.execute("INSERT INTO resumes(id, shortlist) VALUES (1, 1), (2, 0)")
+    con.commit(), con.close()
+    from app import server
+    importlib.reload(server)
+    with server.closing(server.db()) as con:
+        assert [r[0] for r in con.execute("SELECT decision FROM resumes ORDER BY id")] == ["shortlist", None]
+
+
 def test_viewer_sees_only_the_shortlist_and_changes_nothing(client):
     boss = person(client, "Boss", "viewer")
     assert boss.get(f"/api/jobs/{client.job}").json()["people"] == []  # a good fit does not go there by itself
     people = client.people()
-    client.post("/api/shortlist", json={"ids": [people["Marcus Lee"]["id"]], "on": True})
+    decide(client, "Marcus Lee", "shortlist")
     seen = boss.get(f"/api/jobs/{client.job}").json()["people"]
     assert [(p["name"], p["sender"]) for p in seen] == [("Marcus Lee", "Nina")]
     assert boss.get(f"/api/resumes/{people['Marcus Lee']['id']}/file").status_code == 200
@@ -306,7 +349,7 @@ def test_viewer_sees_only_the_shortlist_and_changes_nothing(client):
     assert boss.post(f"/api/jobs/{client.job}/ask", json={"text": "remove excel"}).status_code == 403
     assert boss.put("/api/company", json=COMPANY).status_code == 403
     assert boss.post(f"/api/jobs/{client.job}/filled", json={"filled": True}).status_code == 403
-    client.post("/api/shortlist", json={"ids": [people["Marcus Lee"]["id"]], "on": False})
+    decide(client, "Marcus Lee", "no")
     assert boss.get(f"/api/jobs/{client.job}").json()["people"] == []
 
 
@@ -320,7 +363,7 @@ def test_management_follows_the_open_positions(client):
     omar.post("/api/jobs", data={"text": "Clerk, must have Excel", "positions": 2})
     assert count(client, client.job, 3, 1).status_code == 200
     assert count(client, client.job, 2, 3).status_code == 400 and count(client, client.job, 0, 0).status_code == 400
-    client.post("/api/shortlist", json={"ids": [client.people()["Tan Wei Ling"]["id"]], "on": True})
+    decide(client, "Tan Wei Ling", "shortlist")
     jobs = {j["title"]: (j["positions"], j["hired"], j["received"], j["listed"], j["days"], j["creator_name"]) for j in boss.get("/api/state").json()["jobs"]}
     assert jobs == {"Clerk": (2, 0, 0, 0, 0, "Omar"), "Sales Operations Executive": (3, 1, 9, 1, 0, "Nina")}
     assert "example.com" not in str(boss.get("/api/state").json()["jobs"])
@@ -330,7 +373,7 @@ def test_management_follows_the_open_positions(client):
 
 def test_a_job_goes_to_the_archive_and_nobody_can_delete_it(client):
     omar, boss = person(client, "Omar", "hr"), person(client, "Boss", "viewer")
-    client.post("/api/shortlist", json={"ids": [client.people()["Tan Wei Ling"]["id"]], "on": True})
+    decide(client, "Tan Wei Ling", "shortlist")
     path = f"/api/jobs/{client.job}"
     assert client.delete(path).status_code == 405 and omar.delete(path).status_code == 405
     assert "1 position is still open" in omar.post(path + "/filled", json={"filled": True}).json()["detail"]

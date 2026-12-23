@@ -31,6 +31,7 @@ class FastAPI:
         return lambda f: f
 
     exception_handler = middleware
+    mount = lambda *_: None
 
     def _route(self, method, path):
         pattern = re.compile(re.sub(r"\{(\w+)\}", r"(?P<\1>\\d+)", path) + "$")
@@ -90,6 +91,7 @@ def _module(name, **parts):
 
 _module("fastapi", FastAPI=FastAPI, HTTPException=HTTPException, UploadFile=UploadFile, Request=object, File=lambda x: x, Form=lambda x: x)
 _module("fastapi.responses", FileResponse=FileResponse, JSONResponse=Response, Response=Response)
+_module("fastapi.staticfiles", StaticFiles=lambda **_: None)
 _module("pydantic", BaseModel=BaseModel)
 _module("pypdfium2", PdfDocument=PdfDocument)
 os.environ.setdefault("HR_DATA", "/data")
