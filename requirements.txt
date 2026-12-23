@@ -1,0 +1,13 @@
+fastapi
+uvicorn
+python-multipart
+python-docx
+pypdfium2
+openpyxl
+numpy
+onnxruntime
+tokenizers<1
+# tests and sample resumes only
+pytest
+httpx
+reportlab

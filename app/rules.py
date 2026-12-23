@@ -1,0 +1,446 @@
+"""The rules that decide. The same resume and the same requirements always give the same result."""
+import json
+import re
+from functools import lru_cache
+from pathlib import Path
+
+import numpy as np
+
+from . import model
+from .resume import LANGUAGES, LEVELS, PLACES, WEAK_LEVEL, Line, Resume, find, months
+
+WORDS: dict[str, list[str]] = json.loads((Path(__file__).parent / "words.json").read_text("utf-8"))
+COMPANY = {"places": ["Singapore", "Malaysia"], "written_in": ["English", "Chinese"], "education": 2, "speaks": ["English"]}
+
+MUST, NICE, BACKGROUND = 50, 30, 20
+GOOD, MAYBE = 80, 60
+SIMILAR = 0.42  # how close a line must be before the model may suggest it
+
+_NO = re.compile(r"(?:\b(?:no|without|zero|lack(?:s|ing)?|not much)\s+(?:\w+\s+){0,2}(?:experience|knowledge|exposure|background)\s+(?:in|with|of|on)\s+(?:[\w/]+[\s,]+){0,6}"
+                 r"|\bnot?\s+(?:yet\s+|been\s+)?(?:familiar|experienced|proficient|trained|exposed)\s+(?:in|with|to)\s+(?:[\w/]+[\s,]+){0,6}"
+                 r"|\bno\s+(?:prior\s+|formal\s+)?|\bnever\s+(?:\w+\s+){1,4}|没有\S{0,6}|无)$", re.I)
+_WISH = re.compile(r"\b(?:interested in|keen to|eager to|willing to|hop(?:e|ing) to|want(?:s|ing)? to|looking to|would like to|aspir(?:e|ing) to|plan(?:s|ning)? to|seeking)\s+(?:[\w/&]+[\s,]+){0,6}$", re.I)
+_BASIC = re.compile(r"\b(?:basic|beginner|elementary|limited|some exposure to|exposure to|learning|studying|familiar(?:ity)? with)\s+(?:[\w/&]+[\s,]+){0,3}$", re.I)
+_BASIC_AFTER = re.compile(r"^\s*[(:\-–]\s*(?:basic|beginner|elementary|learning)", re.I)
+_NO_AFTER = re.compile(r"^\s*(?:experience\s*)?[(:\-–]\s*(?:none|nil|no experience|n/a)\b", re.I)
+
+
+# ---------- requirements that HR types ----------
+
+def concept(text: str) -> tuple[str, list[str]] | None:
+    t = re.sub(r"[\s\-]+", " ", text.lower()).strip()
+    for name, terms in WORDS.items():
+        if t in {re.sub(r"[\s\-]+", " ", x.lstrip("=~").lower()) for x in (name, *terms)}:
+            return name, terms
+    return None
+
+
+def meanings(text: str) -> tuple[str, list[str]]:
+    """The label and every word that counts. 'SAP or Oracle' accepts either one."""
+    if whole := concept(text):
+        return whole[0], [whole[0], *whole[1]]
+    label, terms = [], []
+    for part in re.split(r"\s+or\s+|\s*/\s*", text):
+        known = concept(part)
+        label.append(known[0] if known else part[:1].upper() + part[1:])
+        terms += [known[0], *known[1]] if known else [part]
+    return " or ".join(label), terms
+
+
+def _language(text: str) -> str | None:
+    core = re.sub(r"\b(fluent|fluency|spoken|written|speaks?|speaking|good|native|proficien\w+|language|skills?|and|in|read|write|able to|must)\b", " ", text.lower())
+    core = " ".join(re.sub(r"[()/,&]", " ", core).split())
+    return next((k for k, v in LANGUAGES.items() if core in (k.lower(), *v)), None)
+
+
+def understand(text: str) -> dict:
+    """Work out what kind of requirement a short phrase is."""
+    text = " ".join(text.split()).strip(" .,;")
+    low = text.lower()
+    m = re.search(r"(\d+)\s*(?:-|–|to)\s*(\d+)\s*(?:years?|yrs?|y)\b|(?:(at most|up to|max(?:imum)?|less than|under)\s*)?(\d+)\s*\+?\s*(?:years?|yrs?|y)\b", low)
+    if m:
+        lo, hi = (int(m[1]), int(m[2])) if m[1] else (0, int(m[4])) if m[3] else (int(m[4]), None)
+        topic = (text[:m.start()] + " " + text[m.end():])
+        topic = re.sub(r"(?i)['’]|\b(at least|minimum|min|of|in|with|as|an?|the|or more|or above|and above|above|over|more than|working|work|relevant|related|hands-on|solid|proven|similar|role|field|experiences?)\b|\+", " ", topic)
+        topic = " ".join(re.sub(r"[^\w\s/&\-]", " ", topic).split()).strip("- ")
+        amount = f"{lo} to {hi} years" if hi and lo else f"up to {hi} years" if hi else f"{lo}+ years"
+        topic, terms = meanings(topic) if topic else ("", [])
+        return {"kind": "years", "min": lo, "max": hi, "topic": topic, "terms": terms, "label": f"{amount}{' in ' + topic if topic else ' of work'}"}
+    if lang := _language(text):
+        return {"kind": "language", "language": lang, "label": lang}
+    for level, rx in ((5, r"\bph\.?d\b|doctorate"), (4, r"\bmaster'?s?\b(?! data)|\bmba\b"), (3, r"\bdegree\b|\bbachelor|graduate\b"), (2, r"\bdiploma\b")):
+        if re.search(rx, low):
+            subject = re.search(r"\b(?:in|of)\s+(?!science\b|arts\b)(.+)$", re.sub(r"(?i),?\s*or (?:related|equivalent|similar).*$", "", text))
+            subject = subject[1].strip() if subject else ""
+            return {"kind": "education", "level": level, "subject": subject,
+                    "label": f"{LEVELS[level][0].upper() + LEVELS[level][1:]} or higher{' in ' + subject if subject else ''}"}
+    if m := re.match(r"(?:based|lives?|living|located|residing) in (.+)", low):
+        places = [p for p, names in PLACES.items() if find([p, *names], text)]
+        if places:
+            return {"kind": "place", "places": places, "label": "Lives in " + " or ".join(places)}
+    label, terms = meanings(text)
+    return {"kind": "skill", "label": label, "terms": terms}
+
+
+def split_requirements(text: str) -> list[str]:
+    out = []
+    for part in re.split(r"\s*[,;\n+]\s*", text):
+        both = re.split(r"\s+(?:and|&)\s+", part)
+        known = lambda p: concept(p) or understand(p)["kind"] != "skill"
+        out += both if len(both) > 1 and not concept(part) and all(known(p) for p in both) else [part]
+    return [re.sub(r"(?i)^and\s+", "", p).strip(" .") for p in out if p.strip(" .")]
+
+
+# ---------- checks ----------
+
+def _check(status, why, line: Line | None = None, credit=None, ask="", mark=None, end=None):
+    """status: yes, partly, missing (the resume does not say) or no (the resume shows it is not met)."""
+    return {"status": status, "why": why, "ask": ask, "credit": {"yes": 1, "partly": .5}.get(status, 0) if credit is None else credit,
+            "start": line.start if line else None, "end": (end or line.end) if line else None,
+            "quote": "", "mark": mark}
+
+
+def _skill(r: Resume, req: dict, vectors) -> dict:
+    strong = [t for t in req["terms"] if not t.startswith("~")]
+    weak = [t for t in req["terms"] if t.startswith("~")]
+    best = None
+    for rank_weak, terms in ((False, strong), (True, weak)):
+        for m in find(terms, r.text):
+            line = r.line_at(m.start())
+            if line.section == "references":
+                continue
+            before = re.split(r"[.;。；]", r.text[max(0, m.start() - 80):m.start()].replace("\n", " "))[-1]
+            after = r.text[m.end():line.end]
+            if _NO.search(before) or _NO_AFTER.search(after):
+                kind = 1
+            elif _WISH.search(before):
+                kind = 2
+            elif rank_weak:
+                kind = 3
+            elif _BASIC.search(before) or _BASIC_AFTER.search(after):
+                kind = 4
+            else:
+                kind = 6 if line.section == "experience" else 5
+            if best is None or kind > best[0]:
+                best = (kind, m, line)
+    label = req["label"]
+    ask = f"Do you have hands-on experience with {label}? Please give an example."
+    if best:
+        kind, m, line = best
+        word, mark = m.group().replace("\n", " "), [m.start(), m.end()]
+        same = word.lower() in label.lower() or label.lower() in word.lower()
+        says = f"The resume says “{word}”" + ("" if same else f", which counts as {label}")
+        end = max(line.end, r.line_at(m.end()).end)
+        if kind == 6:
+            return _check("yes", f"{says}, in the work history.", line, mark=mark, end=end)
+        if kind == 5:
+            return _check("yes", f"{says}. It is listed, but there is no work example.", line, .8, f"Where did you use {label} at work?", mark, end)
+        if kind == 4:
+            return _check("partly", f"{says}, but only at a basic level.", line, ask=ask, mark=mark, end=end)
+        if kind == 3:
+            return _check("partly", f"The resume says “{word}”. This can mean {label}. Please check.", line, ask=ask, mark=mark, end=end)
+        if kind == 2:
+            return _check("missing", f"The person wants to do {label}. The resume shows no experience yet.", line, ask=ask, mark=mark, end=end)
+        return _check("no", f"The resume says that the person has no {label} experience.", line, mark=mark, end=end)
+    if line := _similar(r, req["terms"], vectors):
+        return _check("partly", f"The resume does not say {label}, but this line looks similar. Please check.", line, ask=ask)
+    return _check("missing", f"The resume does not mention {label}.", ask=ask)
+
+
+@lru_cache(500)
+def _meaning(text: str) -> np.ndarray:
+    return model.embed([text])[0]
+
+
+def _similar(r: Resume, terms: list[str], vectors, sections=None) -> Line | None:
+    """The line that the small model finds closest in meaning, if it is close enough."""
+    if vectors is None:
+        return None
+    starts, matrix = vectors
+    scores = matrix @ _meaning(", ".join(t.lstrip("=~") for t in terms if t.isascii()))
+    for i in np.argsort(-scores):
+        if scores[i] < SIMILAR:
+            return None
+        line = r.line_at(starts[i])
+        if not sections or line.section in sections:
+            return line
+    return None
+
+
+def _years(r: Resume, req: dict, vectors) -> dict:
+    lo, hi, topic = req["min"], req["max"], req["topic"]
+    jobs, subject = r.jobs, ""
+    if topic:
+        jobs = [j for j in r.jobs if find([t for t in req["terms"] if not t.startswith("~")], j.text)]
+        subject = f" in {topic}"
+    ask = f"How many years have you worked{subject or ' in total'}?"
+    if not r.jobs:
+        m = re.search(r"(\d{1,2})\s*\+?\s*(?:years|yrs)\b[^.\n]{0,40}\bexperience", r.text, re.I)
+        if not m:
+            return _check("missing", "The resume does not give clear work dates.", ask=ask)
+        done, line = int(m[1]) * 12, r.line_at(m.start())
+        start = f"The person states {m[1]} years. The resume does not give clear work dates."
+        return _check("partly", start, line, ask=ask) if done >= lo * 12 else _check("no", start + f" You asked for {lo}+.", line)
+    done, total = months(jobs), months(r.jobs)
+    text = lambda n: f"{n / 12:.1f}".rstrip("0").rstrip(".") + (" year" if n == 12 else " years")
+    job = max(jobs or r.jobs, key=lambda j: j.end - j.start)
+    line, end = r.line_at(job.at[0]), job.at[1]
+    if topic and not jobs:
+        if similar := _similar(r, req["terms"], vectors, ("experience",)):
+            return _check("partly", f"No job names {topic}, but this line looks similar. Total work: {text(total)}. Please check.", similar, ask=ask)
+        return _check("missing", f"No job in the resume mentions {topic}. Total work: {text(total)}.", ask=ask)
+    if done < lo * 12:
+        why = f"The work dates add up to {text(done)}{subject}. You asked for {lo} or more."
+        if done >= lo * 9 or (topic and total >= lo * 12):
+            return _check("partly", why + (f" Total work: {text(total)}." if topic else ""), line, ask=ask, end=end)
+        return _check("no", why, line, end=end)
+    if hi and done > hi * 12 + 6:
+        return _check("partly", f"The work dates add up to {text(done)}{subject}. This is more than the {hi} you asked for.", line, .7,
+                      "This role asks for less experience than you have. Why does it interest you?", end=end)
+    return _check("yes", f"The work dates add up to {text(done)}{subject}.", line, end=end)
+
+
+def _education(r: Resume, level: int, subject="") -> dict:
+    found = r.education()
+    ask = f"What is your highest qualification{' and subject' if subject else ''}? Did you complete it?"
+    enough = sorted((f for f in found if f[0] >= level and f[1]), key=lambda f: -f[0])
+    if enough:
+        if subject:
+            terms = [t.lstrip("~") for t in meanings(subject)[1]]
+            for f in enough:
+                near = r.text[max(0, f[2].start - 80):f[2].end + 80]
+                if find(terms, near):
+                    return _check("yes", f"Has a {LEVELS[f[0]]} in {subject}.", f[2])
+            return _check("partly", f"Has a {LEVELS[enough[0][0]]}, but the subject does not look like {subject}.", enough[0][2], ask=ask)
+        return _check("yes", f"Has a {LEVELS[enough[0][0]]}.", enough[0][2])
+    if open_ := [f for f in found if f[0] >= level]:
+        return _check("partly", f"The {LEVELS[open_[0][0]]} looks unfinished.", open_[0][2], ask="When do you finish your studies?")
+    if done := [f for f in found if f[1]]:
+        top = max(done, key=lambda f: f[0])
+        return _check("no", f"The highest qualification in the resume is {LEVELS[top[0]]}.", top[2])
+    return _check("missing", "The resume does not state a qualification.", ask=ask)
+
+
+def _place(r: Resume, allowed: list[str]) -> dict:
+    found, moves = r.places()
+    ask = "Where do you live now? Can you work at our location?"
+    if not found:
+        hint = r.phone_place()
+        return _check("missing", "The resume does not state where the person lives." + (f" The phone number is from {hint}." if hint else ""), ask=ask)
+    inside = [f for f in found if f[0] in allowed]
+    names = " and ".join(dict.fromkeys(f[0] for f in found))
+    if len(inside) == len(found):
+        return _check("yes", f"Lives in {names}.", found[0][1])
+    if inside:
+        return _check("partly", f"The resume mentions {names}. Please confirm where the person lives.", found[0][1], ask=ask)
+    return _check("no", f"Lives in {names}, which is outside your area.{' The person offers to relocate.' if moves else ''}", found[0][1])
+
+
+def _speaks(r: Resume, language: str) -> dict:
+    level, line = r.speaks(language)
+    if level == "yes":
+        return _check("yes", f"The resume states {language}.", line)
+    if level == "weak":
+        return _check("partly", f"The resume states only basic {language}.", line, ask=f"Can you hold a work meeting in {language}?")
+    return _check("missing", f"The resume does not state how well the person speaks {language}.", ask=f"Can you hold a work meeting in {language}?")
+
+
+def check(r: Resume, req: dict, vectors) -> dict:
+    return {"skill": lambda: _skill(r, req, vectors), "years": lambda: _years(r, req, vectors), "language": lambda: _speaks(r, req["language"]),
+            "education": lambda: _education(r, req["level"], req["subject"]), "place": lambda: _place(r, req["places"])}[req["kind"]]()
+
+
+COMPANY_LABELS = {"U1": "Location", "U2": "Resume language", "U3": "Education", "U4": "Spoken and written language"}
+
+
+def company_check(r: Resume, key: str, rules: dict) -> dict:
+    if key == "U1":
+        return _place(r, rules["places"])
+    if key == "U2":
+        lang = r.written_in()
+        ok = lang in rules["written_in"]
+        return _check("yes" if ok else "no", f"The resume is in {lang}." + ("" if ok else f" You accept {' or '.join(rules['written_in'])}."))
+    if key == "U3":
+        return _education(r, rules["education"])
+    results = [_speaks(r, lang) for lang in rules["speaks"]]
+    return min(results, key=lambda c: c["credit"]) if results else _check("yes", "No language is required.")
+
+
+# ---------- score ----------
+
+def _background(r: Resume, skills: list[dict]) -> tuple[float, list[str]]:
+    """0 to 1: half for skills shown at work, a quarter for results with numbers, a quarter for orderly work."""
+    work = "\n".join(l.text for l in r.lines if l.section == "experience")
+    shown = sum(c["credit"] == 1 for c in skills) / len(skills) if skills else float(bool(r.jobs))
+    numbers = len(re.findall(r"\d+(?:\.\d+)?\s*%|[$€£¥]\s?\d|(?:SGD|USD|MYR|RM|HKD|RMB)\s?\d|\b\d+\+?\s+(?:staff|people|clients|customers|suppliers|vendors|orders|sites|projects|employees|accounts)|\d+\s*[万%]", work, re.I))
+    order = len(re.findall(r"\bSOPs?\b|procedure|process|document|report|audit|policy|checklist|流程|文档|报告|制度", work, re.I))
+    notes = [f"{sum(c['credit'] == 1 for c in skills)} of {len(skills)} skills shown in real work" if skills else "",
+             f"{numbers} result{'s' if numbers != 1 else ''} with numbers", "Describes orderly, documented work" if order else "Does not describe process or documentation work"]
+    return .5 * shown + .25 * min(numbers / 3, 1) + .25 * min(order / 2, 1), [n for n in notes if n]
+
+
+def _flags(r: Resume) -> list[str]:
+    jobs, out, last = sorted(r.jobs, key=lambda j: j.start), [], 0
+    for j in jobs:
+        if last and j.start - last > 12:
+            out.append(f"There is a gap of about {j.start - last} months between jobs, up to {(j.start - 1) // 12}.")
+        last = max(last, j.end)
+    run = longest = 0
+    for j in jobs:
+        run = run + 1 if j.end - j.start < 12 and not j.contract else 0
+        longest = max(longest, run)
+    if longest >= 3:
+        out.append(f"{longest} jobs in a row lasted less than one year.")
+    return out
+
+
+def lines_for_model(r: Resume) -> list[int]:
+    return [l.start for l in r.lines if l.section in ("experience", "skills", "summary", "other") and len(l.text) > 20 and l.text.isascii()][:150]
+
+
+def screen(r: Resume, criteria: list[dict], company: dict, off: list[str], confirmed: dict, vectors=None) -> dict:
+    """criteria: [{group: must|nice, text}]. confirmed: {key: bool}, the answers HR recorded by hand."""
+    checks = []
+    for key in ("U1", "U2", "U3", "U4"):
+        if key not in off:
+            checks.append({"id": key, "key": key, "group": "company", "kind": "company", "label": " and ".join(company["speaks"]) if key == "U4" else COMPANY_LABELS[key], **company_check(r, key, company)})
+    for n, c in enumerate(criteria, 1):
+        req = understand(c["text"])
+        checks.append({"id": f"R{n}", "key": c["text"], "group": c["group"], "kind": req["kind"], "label": req["label"], **check(r, req, vectors)})
+    for c in checks:
+        if c["start"] is not None:
+            c["quote"] = re.sub(r"\n+", " · ", r.text[c["start"]:c["end"]]).strip(" •-*·")
+        c["confirmed"] = confirmed.get(c["key"])
+        if c["confirmed"] is not None:
+            c.update(status="yes" if c["confirmed"] else "no", credit=float(c["confirmed"]), ask="",
+                     why=f"You recorded: {'yes' if c['confirmed'] else 'no'}. Before that: {c['why']}")
+
+    by = lambda g: [c for c in checks if c["group"] == g]
+    must, nice, comp = by("must"), by("nice"), by("company")
+    background, notes = _background(r, [c for c in must + nice if c["kind"] == "skill"])
+    average = lambda cs: sum(c["credit"] for c in cs) / len(cs)
+    parts = [(MUST, average(must))] if must else []
+    parts += [(NICE, average(nice))] if nice else []
+    parts.append((BACKGROUND, background))
+    score = round(100 * sum(w * v for w, v in parts) / sum(w for w, _ in parts)) if must or nice else None
+
+    failed = [c for c in comp if c["status"] == "no"]
+    failed_must = [c for c in must if c["status"] == "no"]
+    unsure = [c for c in comp + must if c["status"] in ("partly", "missing")]
+    all_must = must and all(c["status"] in ("yes", "partly") for c in must)
+    # A person who meets every must-have, or nearly, is never "not a fit" only because nice-to-haves are missing.
+    if failed or failed_must or (score is not None and score < MAYBE and not all_must):
+        tier = "no"
+    elif score is not None and score >= GOOD and not unsure:
+        tier = "good"
+    else:
+        tier = "maybe"
+
+    met = sum(c["status"] == "yes" for c in must)
+    names = lambda cs: ", ".join(c["label"] for c in cs)
+    count = f"Meets {'all' if met == len(must) else met} of {len(must)} must-haves" if met != len(must) else f"Meets all {met} must-haves" if met > 1 else "Meets the must-have"
+    if failed:
+        verdict = f"Company rule not met. {failed[0]['why']}"
+    elif failed_must:
+        verdict = f"Must-have not met: {names(failed_must)}. {failed_must[0]['why']}"
+    elif score is None:
+        verdict = "Add at least one requirement to get a result."
+    elif tier == "good":
+        verdict = count + "." + (f" Also has {names([c for c in nice if c['status'] == 'yes'])}." if any(c["status"] == "yes" for c in nice) else "")
+    elif tier == "no":
+        verdict = (count + ". " if must else "") + f"Not found: {names([c for c in must + nice if c['status'] == 'missing']) or 'enough proof'}."
+    elif unsure:
+        verdict = (count + ". " if must else "") + f"Ask about: {names(unsure)}."
+    else:
+        gone = names([c for c in nice if c["status"] != "yes"])
+        verdict = (count + ". " if must else "") + (f"Not found: {gone}." if gone else "The work history gives little proof.")
+    return {"tier": tier, "score": score, "verdict": verdict, "checks": checks, "notes": notes, "flags": _flags(r),
+            "breakdown": [{"label": l, "points": round(100 * w * v / sum(x for x, _ in parts)), "of": round(100 * w / sum(x for x, _ in parts))}
+                          for l, (w, v) in zip((["Must-haves"] if must else []) + (["Nice-to-haves"] if nice else []) + ["Work background"], parts)] if score is not None else []}
+
+
+def stand_out(people: list[dict]) -> None:
+    """Say how each good or possible match differs from the rest of this batch."""
+    for p in people:
+        p["stands_out"] = ""
+        if p["tier"] == "no" or len(people) < 2:
+            continue
+        rare = []
+        for c in p["checks"]:
+            if c["group"] != "company" and c["status"] == "yes":
+                others = sum(any(o["key"] == c["key"] and o["status"] == "yes" for o in q["checks"]) for q in people if q is not p)
+                rare.append((others, c["label"]))
+        if rare and min(rare)[0] < (len(people) - 1) / 2:
+            others, label = min(rare)
+            p["stands_out"] = f"{label}: {'nobody else' if not others else f'only {others} other' + ('s' if others > 1 else '')} in this list of {len(people)} shows this."
+
+
+# ---------- job description -> suggested requirements ----------
+
+_NICE_CUE = re.compile(r"nice[- ]to[- ]have|preferred|preferabl|advantage|a plus|bonus|desirable|good to have|优先|加分", re.I)
+_REQ_HEAD = re.compile(r"^\W*(?:job )?(?:requirements?|qualifications?|must[- ]haves?|what (?:we|you).{0,30}(?:need|look|bring|have).*|who you are|skills.*|任职要求|岗位要求)\W*$", re.I)
+_OTHER_HEAD = re.compile(r"^\W*(?:job )?(?:responsibilit.*|duties.*|what you.ll do|the role|about .*|benefits.*|what we offer.*|职责|岗位职责)\W*$", re.I)
+_VAGUE = {"Administration", "Strategy", "Stakeholder management", "Finance", "Testing", "Maintenance", "Deployment", "Training", "Legal", "Events"}
+
+
+def suggest(text: str) -> dict:
+    """Read a job description, or one short line such as 'Buyer, Singapore, 2 to 5 years, must have Excel'."""
+    text = text.strip()
+    lines = [l.strip() for l in text.split("\n") if l.strip()]
+    title = re.sub(r"(?i)^(?:job title|position|role|职位)\s*[:：]\s*", "", re.split(r",|\s[|–-]\s", lines[0])[0]).strip()[:80] if lines else "New job"
+    out: list[dict] = []
+
+    def add(group, phrase):
+        label = understand(phrase)["label"]
+        if all(understand(c["text"])["label"] != label for c in out):
+            out.append({"group": group, "text": phrase})
+
+    if len(lines) == 1:
+        group = "must"
+        for part in re.split(r"\s*[,;]\s*", lines[0])[1:]:
+            if re.search(r"(?i)nice[- ]to[- ]have|preferred|bonus", part):
+                group = "nice"
+            elif re.search(r"(?i)must[- ]have", part):
+                group = "must"
+            part = re.sub(r"(?i)(?:must|nice)[- ](?:to[- ])?haves?\s*:?|preferred|bonus", "", part).strip()
+            if not part or re.fullmatch(r"(?i)top \d+", part) or any(find([p, *n], part) for p, n in PLACES.items()):
+                continue
+            for phrase in split_requirements(part):
+                add(group, phrase)
+        return {"title": title, "criteria": out}
+
+    has_req = any(_REQ_HEAD.match(l) or _NICE_CUE.search(l) and len(l) < 40 for l in lines)
+    section = None if has_req else "must"
+    for line in lines[1:]:
+        if len(line) < 60 and _NICE_CUE.search(line) and not line.endswith("."):
+            section = "nice"
+            if len(line) < 30:
+                continue
+        elif _REQ_HEAD.match(line):
+            section = "must"
+            continue
+        elif _OTHER_HEAD.match(line):
+            section = None
+            continue
+        if not section:
+            continue
+        group = "nice" if _NICE_CUE.search(line) else section
+        rest = line
+        if m := re.search(r"(?:\d+\s*(?:-|–|to)\s*)?\d+\s*\+?\s*(?:years?|yrs?)", line, re.I):
+            topic = " or ".join([name for name, terms in WORDS.items() if name not in _VAGUE and find([name, *[t for t in terms if t[0] != "~"]], line[m.end():])][:3])
+            add(group, m.group() + (f" in {topic}" if topic else ""))
+            rest = line[:m.start()] + line[m.end():] if not topic else line[:m.start()]
+        for level, rx in ((3, r"\bdegree\b|\bbachelor|本科"), (2, r"\bdiploma\b|大专")):
+            if re.search(rx, line, re.I):
+                low = "Diploma" if re.search(r"\bdiploma\b|大专", line, re.I) else "Degree"
+                add(group, low)
+                rest = ""  # the rest of this line lists study subjects
+                break
+        for lang, names in LANGUAGES.items():
+            if find([lang, *names], rest):
+                add(group, lang)
+        for name, terms in WORDS.items():
+            if name not in _VAGUE and find([name, *[t for t in terms if t[0] != "~"]], rest):
+                add(group, name)
+    must, nice = [c for c in out if c["group"] == "must"], [c for c in out if c["group"] == "nice"]
+    return {"title": title, "criteria": must[:6] + nice[:5]}
