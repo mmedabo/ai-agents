@@ -49,6 +49,14 @@ If a job has no nice-to-haves, the other parts share the 100 points.
 | `HR_COMPANY` | First company rules. After a change in the app, the app uses its own copy. | `client-data/company.json` |
 | `PORT` | Port | `8000` |
 
+## Version without a server
+
+`docs/` holds the same app as a page that runs fully in the browser. It uses [Pyodide](https://pyodide.org). GitHub Pages can serve this folder.
+
+- Files that a person adds stay in that browser. They are gone when the page closes or reloads.
+- The small language model and the resume folders are not in this version.
+- After a change in `app/` or `site/`, run `python build_site.py`.
+
 ## Test
 
 ```

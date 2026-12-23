@@ -1,0 +1,30 @@
+{
+ "company": {
+  "places": [
+   "Singapore",
+   "Malaysia",
+   "Indonesia",
+   "China"
+  ],
+  "written_in": [
+   "English",
+   "Chinese"
+  ],
+  "education": 2,
+  "speaks": [
+   "English"
+  ]
+ },
+ "job": "Sales Operations Executive\nLocation: Singapore\nResponsibilities\n- Process quotations and purchase orders\n- Work with vendors in the region\nRequirements\n- Diploma or Degree in Business or Supply Chain\n- 2 to 5 years of experience in procurement or order management\n- Strong Excel skills\nNice to have\n- Mandarin\n- Experience in the telecom industry\n",
+ "resumes": {
+  "Tan Wei Ling.txt": "TAN WEI LING\nSingapore | +65 9000 0001 | weiling@example.com\n\nPROFESSIONAL SUMMARY\nOperations executive with a telecom distributor.\n\nWORK EXPERIENCE\nPurchasing Executive, Northwind Telecom Pte Ltd\nMar 2023 - Present\n- Raised 120 purchase orders a month and negotiated prices with 35 suppliers\n- Cut delivery delays by 18% with a new checklist and SOP\n- Built Excel reports with pivot tables for the monthly management report\nProcurement Assistant, Harbour Supplies\nJan 2022 - Feb 2023\n- Prepared documents for vendor sourcing and checked invoices\n\nEDUCATION\nBachelor of Business (Supply Chain), Example University, 2021\n\nSKILLS\nMicrosoft Excel, SAP\n\nLANGUAGES\nEnglish (fluent), Mandarin (native)\n",
+  "Aisyah_Rahman_CV.txt": "Aisyah Rahman\nPetaling Jaya, Selangor, Malaysia\naisyah@example.com | +60 12 000 0002\n\nExperience\nOrder Administration Officer, Contoso Networks Sdn Bhd    06/2022 - Present\n- Processed sales orders and RMA for 60 customers\n- Wrote the order processing procedure for the team\n- Tracked stock in Excel\nEducation\nDiploma in Business Administration, Example Polytechnic, 2022\nLanguages\nEnglish and Malay, spoken and written\n",
+  "李明 简历.txt": "李明\n现居：深圳\n电话：+86 130 0000 0003\n\n工作经历\n2021年3月 - 至今  示例通信有限公司  采购专员\n- 负责光传输设备采购，管理25家供应商\n- 编写采购流程文档，成本降低12%\n- 使用 Excel 制作采购报告\n\n教育背景\n本科，供应链管理，示例大学，2020\n\n语言能力\n普通话（母语），英语（流利，CET-6）\n",
+  "Marcus Lee.txt": "Marcus Lee\nSingapore\n\nEmployment History\nBuyer\nFabrikam Components\nAug 2021 to Present\n- Bought parts from 14 suppliers and kept the purchase records\n- Reported spending each month in Excel\nEducation\nDiploma in Logistics, Example Polytechnic\n",
+  "Priya Nair.txt": "Priya Nair\nMumbai, India | Open to relocate to Singapore\n+91 90000 00005\n\nWork Experience\nProcurement Executive, Adventure Works\nJan 2022 - Present\n- Managed procurement for 40 vendors and saved 15%\n- Wrote process documents and audit reports in Excel\nEducation\nBachelor of Commerce, Example College\nLanguages\nEnglish (fluent)\n",
+  "Jason Goh.txt": "Jason Goh\nSingapore\n\nExperience\nBarista, Example Coffee\nJan 2023 - Present\n- Served customers and trained new staff\nEducation\nGCE O Levels, Example Secondary School, 2019\nSkills\nI have no experience in procurement but I am keen to learn Excel\nLanguages: English, basic Mandarin\n",
+  "Nur Hidayah.txt": "Nur Hidayah\nAddress: Johor Bahru, Malaysia\n\nWorking Experience\nAdmin Assistant, Example Foods\nJan 2024 - Aug 2024\n- Handled office filing and phone calls\nClerk, Example Trading\nFeb 2023 - Sep 2023\n- Bought office items from overseas suppliers and negotiated prices with them\nReceptionist, Example Clinic\nJan 2020 - Jun 2020\n- Front desk\nEducation\nDiploma in Office Management, 2019\nLanguages\nEnglish, Malay\n",
+  "Budi Santoso.txt": "Budi Santoso\nJakarta, Indonesia\n\nPengalaman Kerja\nStaf pembelian di perusahaan contoh dari 2020 - 2024\n- Bertanggung jawab untuk pembelian barang dan kontrak dengan pemasok\n- Membuat laporan bulanan untuk manajer dan tim yang ada di kantor pusat\nPendidikan\nSarjana Ekonomi di Universitas Contoh\n",
+  "scan0001.pdf": "a scan has no text"
+ }
+}
