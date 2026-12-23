@@ -193,8 +193,9 @@ def show_job(job_id: int):
         for c in job["criteria"]:
             req = rules.understand(c["text"])
             c["label"] = req["label"]
-            c["words"] = list({w.lstrip("=~").lower(): w.lstrip("=~") for w in req["terms"] if w.lstrip("=~").lower() != req["label"].lower()}.values()) if req["kind"] == "skill" else None
-            c["learned"] = learned(con).get(req["label"], [])
+            c["name"] = req.get("name", req["label"])
+            c["words"] = list({w.lstrip("=~").lower(): w.lstrip("=~") for w in req["terms"] if w.lstrip("=~").lower() != c["name"].lower()}.values()) if req["kind"] == "skill" else None
+            c["learned"] = learned(con).get(c["name"], [])
         return {"job": job, "people": people}
 
 

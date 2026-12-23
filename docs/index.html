@@ -322,9 +322,9 @@ function addCriterion(group) {
 function editCriterion(i) {
   const c = job.criteria[i], text = h("input", {type: "text", id: "ct", value: c.text}), group = h("select", {id: "cg"}, h("option", {value: "must"}, "Must have"), h("option", {value: "nice", selected: c.group === "nice"}, "Nice to have"))
   const word = h("input", {type: "text", id: "cw", placeholder: "Another word that means the same"})
-  const teach = (w, forget) => guard(async () => { if (w) { await api("words", "POST", {label: c.label, word: w, forget}); await load(); editCriterion(i) } })()
+  const teach = (w, forget) => guard(async () => { if (w) { await api("words", "POST", {label: c.name, word: w, forget}); await load(); editCriterion(i) } })()
   box(h("h2", {}, c.label), h("label.f", {htmlFor: "ct"}, "Requirement"), text, h("label.f", {htmlFor: "cg"}, "How important is it?"), group,
-    c.words && [h("label.f", {htmlFor: "cw"}, "These words also count"),
+    c.words && [h("label.f", {htmlFor: "cw"}, `These words also count as ${c.name}`),
       h("div.words", {}, c.words.map(w => h("span", {}, w, c.learned.includes(w) && h("button", {"aria-label": "Remove " + w, onclick: () => teach(w, true)}, "×")))),
       h("div", {style: "display:flex;gap:8px"}, word, h("button.btn", {onclick: () => teach(word.value.trim())}, "Add word"))],
     foot("Save", async () => { const cs = job.criteria.map((x, n) => n === i ? {group: group.value, text: text.value.trim() || x.text} : x); await saveJob({criteria: cs}); close() },

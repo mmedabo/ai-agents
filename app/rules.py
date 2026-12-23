@@ -27,6 +27,25 @@ _NO_AFTER = re.compile(r"^\s*(?:experience\s*)?[(:\-–]\s*(?:none|nil|no experi
 
 # ---------- requirements that HR types ----------
 
+_LEAD = re.compile(r"^(?:(?:very|strong|good|excellent|solid|proven|hands-on|practical|working|relevant|advanced|expert|proficien(?:t|cy)|experienced?|knowledge|knowledgeable|skill(?:s|ed)?|ability|familiar(?:ity)?|understanding|background)\s+(?:(?:in|of|with|using|to use)\s+)?)+", re.I)
+_TAIL = re.compile(r"(?:\s+(?:experience|skills?|knowledge|background|systems?|tools?|exposure|proficiency))+$", re.I)
+ADVANCED = {"Excel": ["pivot tables", "formulas", "VLOOKUP", "XLOOKUP", "macros", "=VBA", "power query", "dashboards", "数据透视表", "函数"]}
+
+
+def core(text: str) -> tuple[str, list[str]]:
+    """'Advanced Excel (pivot tables, formulas)' -> 'Excel' and the details that prove the level."""
+    inside = re.findall(r"\(([^)]*)\)", text)
+    details = [d.strip() for i in inside if not re.match(r"(?i)\s*(?:for|to|as|preferred|required|must|nice)\b", i)
+               for d in re.split(r"\s*[,;/]\s*|\s+(?:or|and)\s+", re.sub(r"(?i)\b(?:e\.?g\.?|such as|like|including|etc\.?)", "", i)) if len(d.strip()) > 1]
+    plain = " ".join(re.sub(r"\([^)]*\)", " ", text).split())
+    if concept(plain):
+        return plain, details
+    short = _TAIL.sub("", _LEAD.sub("", plain)).strip() or plain
+    if not details and re.match(r"(?i)(?:advanced|expert)\b", plain) and (known := concept(short)):
+        details = ADVANCED.get(known[0], [])
+    return short, details
+
+
 def concept(text: str) -> tuple[str, list[str]] | None:
     t = re.sub(r"[\s\-]+", " ", text.lower()).strip()
     for name, terms in WORDS.items():
@@ -41,16 +60,17 @@ def meanings(text: str) -> tuple[str, list[str]]:
         return whole[0], [whole[0], *whole[1]]
     label, terms = [], []
     for part in re.split(r"\s+or\s+|\s*/\s*", text):
+        part = core(part)[0]
         known = concept(part)
         label.append(known[0] if known else part[:1].upper() + part[1:])
         terms += [known[0], *known[1]] if known else [part]
-    return " or ".join(label), terms
+    return " or ".join(dict.fromkeys(label)), list(dict.fromkeys(terms))
 
 
 def _language(text: str) -> str | None:
-    core = re.sub(r"\b(fluent|fluency|spoken|written|speaks?|speaking|good|native|proficien\w+|language|skills?|and|in|read|write|able to|must)\b", " ", text.lower())
-    core = " ".join(re.sub(r"[()/,&]", " ", core).split())
-    return next((k for k, v in LANGUAGES.items() if core in (k.lower(), *v)), None)
+    words = re.sub(r"\b(fluent|fluency|spoken|written|speaks?|speaking|good|native|proficien\w+|language|skills?|and|in|read|write|able to|must)\b", " ", text.lower())
+    words = re.sub(r"[()/,&]", " ", words).split()
+    return next((k for k, v in LANGUAGES.items() if words and (" ".join(words) in v or all(w in (k.lower(), *v) for w in words))), None)
 
 
 def understand(text: str) -> dict:
@@ -66,7 +86,8 @@ def understand(text: str) -> dict:
         amount = f"{lo} to {hi} years" if hi and lo else f"up to {hi} years" if hi else f"{lo}+ years"
         topic, terms = meanings(topic) if topic else ("", [])
         return {"kind": "years", "min": lo, "max": hi, "topic": topic, "terms": terms, "label": f"{amount}{' in ' + topic if topic else ' of work'}"}
-    if lang := _language(text):
+    short, details = core(text)
+    if lang := _language(short):
         return {"kind": "language", "language": lang, "label": lang}
     for level, rx in ((5, r"\bph\.?d\b|doctorate"), (4, r"\bmaster'?s?\b(?! data)|\bmba\b"), (3, r"\bdegree\b|\bbachelor|graduate\b"), (2, r"\bdiploma\b")):
         if re.search(rx, low):
@@ -78,14 +99,14 @@ def understand(text: str) -> dict:
         places = [p for p, names in PLACES.items() if find([p, *names], text)]
         if places:
             return {"kind": "place", "places": places, "label": "Lives in " + " or ".join(places)}
-    label, terms = meanings(text)
-    return {"kind": "skill", "label": label, "terms": terms}
+    label, terms = meanings(short)
+    return {"kind": "skill", "label": label + (f" ({', '.join(d.lstrip('=') for d in details[:3])})" if details else ""), "name": label, "terms": terms, "details": details}
 
 
 def split_requirements(text: str) -> list[str]:
     out = []
-    for part in re.split(r"\s*[,;\n+]\s*", text):
-        both = re.split(r"\s+(?:and|&)\s+", part)
+    for part in re.split(r"\s*[,;\n+]\s*(?![^()]*\))", text):  # not inside brackets
+        both = re.split(r"\s+(?:and|&)\s+(?![^()]*\))", part)
         known = lambda p: concept(p) or understand(p)["kind"] != "skill"
         out += both if len(both) > 1 and not concept(part) and all(known(p) for p in both) else [part]
     return [re.sub(r"(?i)^and\s+", "", p).strip(" .") for p in out if p.strip(" .")]
@@ -123,7 +144,7 @@ def _skill(r: Resume, req: dict, vectors) -> dict:
                 kind = 6 if line.section == "experience" else 5
             if best is None or kind > best[0]:
                 best = (kind, m, line)
-    label = req["label"]
+    label = req["name"]
     ask = f"Do you have hands-on experience with {label}? Please give an example."
     if best:
         kind, m, line = best
@@ -131,6 +152,9 @@ def _skill(r: Resume, req: dict, vectors) -> dict:
         same = word.lower() in label.lower() or label.lower() in word.lower()
         says = f"The resume says “{word}”" + ("" if same else f", which counts as {label}")
         end = max(line.end, r.line_at(m.end()).end)
+        if kind >= 5 and req["details"] and not any(r.line_at(m.start()).section != "references" for m in find(req["details"], r.text)):
+            wanted = " or ".join(d.lstrip("=") for d in req["details"][:3])
+            return _check("partly", f"{says}, but it does not mention {wanted}.", line, ask=f"Have you used {wanted} at work? Please give an example.", mark=mark, end=end)
         if kind == 6:
             return _check("yes", f"{says}, in the work history.", line, mark=mark, end=end)
         if kind == 5:

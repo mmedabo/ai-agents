@@ -70,6 +70,17 @@ def test_excel_is_the_program_not_the_verb():
     assert one(work("Clerk Jan 2020 - Present", "- I excel in teamwork", "- Excel at sales"), "excel")["status"] == "missing"
 
 
+def test_advanced_excel_needs_proof_of_the_level():
+    text = "Advanced Excel (pivot tables, formulas)"
+    assert one(work("Clerk Jan 2020 - Present", "- Tracked stock in Excel"), text)["status"] == "partly"
+    assert one(work("Clerk Jan 2020 - Present", "- Tracked stock in Excel", "- Built pivot tables"), text)["status"] == "yes"
+    assert one(work("Clerk Jan 2020 - Present", "- Tracked stock in Excel"), "advanced excel")["status"] == "partly"
+
+
+def test_brackets_stay_together():
+    assert rules.split_requirements("Excel (pivot tables, formulas), SAP") == ["Excel (pivot tables, formulas)", "SAP"]
+
+
 def test_race_or_nationality_is_not_a_language_or_location():
     r = Resume("Ann Lee\nNationality: Indian\nRace: Chinese\nPlace of birth: Mumbai, India\nSkills\nSAP")
     assert r.speaks("Mandarin")[0] == "none" and r.places()[0] == []
@@ -106,7 +117,10 @@ def test_education(line, status):
 @pytest.mark.parametrize("text,kind,label", [
     ("2 to 5 years", "years", "2 to 5 years of work"), ("1-3y", "years", "1 to 3 years of work"), ("at least 3 years in purchasing", "years", "3+ years in Procurement"),
     ("3+ years' experience in sales or marketing", "years", "3+ years in Sales or Marketing"), ("fluent Mandarin", "language", "Mandarin"), ("Degree in Accounting", "education", "Degree or higher in Accounting"),
-    ("SAP or Oracle", "skill", "SAP or Oracle"), ("purchasing", "skill", "Procurement"), ("forklift licence", "skill", "Forklift licence")])
+    ("SAP or Oracle", "skill", "SAP or Oracle"), ("purchasing", "skill", "Procurement"), ("forklift licence", "skill", "Forklift licence"),
+    ("Advanced Excel (pivot tables, formulas)", "skill", "Excel (pivot tables, formulas)"), ("Mandarin Chinese (for China suppliers)", "language", "Mandarin"),
+    ("Procurement / Vendor Sourcing experience", "skill", "Procurement"), ("Experience with CRM systems", "skill", "CRM"), ("Good negotiation skills", "skill", "Negotiation"),
+    ("2–5 years in Sales Ops / Order Admin", "years", "2 to 5 years in Sales operations or Order management")])
 def test_understand(text, kind, label):
     got = rules.understand(text)
     assert (got["kind"], got["label"]) == (kind, label)
@@ -177,3 +191,16 @@ def test_other_sites_cannot_change_anything(client):
 def test_damaged_file_does_not_stop_the_batch(tmp_path):
     (tmp_path / "bad.pdf").write_bytes(b"not a pdf")
     assert reader.read(tmp_path / "bad.pdf") == ""
+
+
+def test_difficult_resumes():
+    """Cases that a simple word search gets wrong."""
+    criteria = [{"group": "must", "text": "Procurement / Vendor Sourcing experience"}, {"group": "must", "text": "Excel"}]
+    look = lambda text: (lambda x: ({c["id"]: c["status"] for c in x["checks"]}, x["tier"]))(rules.screen(Resume(text), criteria, COMPANY, [], {}))
+    ben, tier = look("Ben Ong\nSingapore\nWork Experience\nShop Assistant, Example Mart\nJan 2022 - Present\n- I excel in teamwork\n"
+                     "Other\nI have no experience in procurement or telecom. I am keen to learn Mandarin.\nLanguages: English")
+    assert (ben["R1"], ben["R2"], tier) == ("no", "missing", "no")
+    dev, tier = look("Dev Kumar\nMumbai, India\nWork Experience\nBuyer, Example Pte Ltd, Singapore\nJan 2022 - Present\n- Excel reports")
+    assert (dev["U1"], dev["R1"], tier) == ("no", "yes", "no")
+    carol, _ = look("Carol Lim\nNationality: Singaporean\nWork Experience\nBuyer\nJan 2022 - Present\n- Excel reports")
+    assert carol["U1"] == "missing"
