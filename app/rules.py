@@ -1,6 +1,7 @@
 """The rules that decide. The same resume and the same requirements always give the same result."""
 import json
 import re
+from contextvars import ContextVar
 from functools import lru_cache
 from pathlib import Path
 
@@ -10,6 +11,7 @@ from . import model
 from .resume import LANGUAGES, LEVELS, PLACES, WEAK_LEVEL, Line, Resume, find, months
 
 WORDS: dict[str, list[str]] = json.loads((Path(__file__).parent / "words.json").read_text("utf-8"))
+words_in_use: ContextVar[dict[str, list[str]]] = ContextVar("words", default=WORDS)  # WORDS and the words that one HR user added
 COMPANY = {"places": ["Singapore", "Malaysia"], "written_in": ["English", "Chinese"], "education": 2, "speaks": ["English"]}
 
 MUST, NICE, BACKGROUND = 50, 30, 20
@@ -48,7 +50,7 @@ def core(text: str) -> tuple[str, list[str]]:
 
 def concept(text: str) -> tuple[str, list[str]] | None:
     t = re.sub(r"[\s\-]+", " ", text.lower()).strip()
-    for name, terms in WORDS.items():
+    for name, terms in words_in_use.get().items():
         if t in {re.sub(r"[\s\-]+", " ", x.lstrip("=~").lower()) for x in (name, *terms)}:
             return name, terms
     return None
@@ -451,7 +453,7 @@ def suggest(text: str) -> dict:
         group = "nice" if _NICE_CUE.search(line) else section
         rest = line
         if m := re.search(r"(?:\d+\s*(?:-|–|to)\s*)?\d+\s*\+?\s*(?:years?|yrs?)", line, re.I):
-            topic = " or ".join([name for name, terms in WORDS.items() if name not in _VAGUE and find([name, *[t for t in terms if t[0] != "~"]], line[m.end():])][:3])
+            topic = " or ".join([name for name, terms in words_in_use.get().items() if name not in _VAGUE and find([name, *[t for t in terms if t[0] != "~"]], line[m.end():])][:3])
             add(group, m.group() + (f" in {topic}" if topic else ""))
             rest = line[:m.start()] + line[m.end():] if not topic else line[:m.start()]
         for level, rx in ((3, r"\bdegree\b|\bbachelor|本科"), (2, r"\bdiploma\b|大专")):
@@ -463,7 +465,7 @@ def suggest(text: str) -> dict:
         for lang, names in LANGUAGES.items():
             if find([lang, *names], rest):
                 add(group, lang)
-        for name, terms in WORDS.items():
+        for name, terms in words_in_use.get().items():
             if name not in _VAGUE and find([name, *[t for t in terms if t[0] != "~"]], rest):
                 add(group, name)
     must, nice = [c for c in out if c["group"] == "must"], [c for c in out if c["group"] == "nice"]

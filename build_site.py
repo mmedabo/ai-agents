@@ -1,6 +1,6 @@
 """Build docs/: the app as a page that needs no server. Run it again after each change in app/ or site/.
 
-GitHub Pages can serve docs/ as it is. Needs: pip install -r requirements.txt
+GitHub Pages can serve docs/ as it is. Needs: pip install -r requirements-dev.txt
 """
 import importlib
 import importlib.metadata
@@ -47,8 +47,7 @@ def build() -> None:
     html = swap(html, 'href: `/api/resumes/${p.id}/file`', 'href: `/api/resumes/${p.id}/file`, "data-name": p.file')
     html = swap(html, "<title>Resume desk</title>\n", '<title>Resume desk</title>\n<meta name="claude:search" content="A hiring tool that sorts resumes for a job. A person writes the job needs, adds PDF or Word resumes, and gets a list of good fits, possible fits and poor fits, with the proof highlighted in each resume. Also known as a resume screener or applicant filter.">\n')
     html = swap(html, "Drop the files here, or put them in the folder of this job.", "Drop the files here.")
-    html = swap(html, '''    h("label.f", {}, "Resume folder"), h("p", {style: "overflow-wrap:anywhere"}, `${S.inbox}/${job.folder}`), h("p", {}, "New files in this folder show in the list by themselves."),\n''', "")
-    html = swap(html, " The files in the folder stay.", "")
+    html = swap(html, "job.creator === S.me.id && [h", "false && [h")  # no folders in a browser
     (OUT / "index.html").write_text(html, "utf-8")
     shutil.copy(ROOT / "site" / "boot.js", OUT)
     (OUT / ".nojekyll").touch()

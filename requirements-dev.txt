@@ -1,0 +1,6 @@
+-r requirements.txt
+# tests, sample resumes and the browser version only
+pytest
+httpx
+reportlab
+pypdf

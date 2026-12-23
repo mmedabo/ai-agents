@@ -7,3 +7,6 @@ __pycache__/
 .venv/
 node_modules/
 models/
+data/
+certificates/
+teams/*.zip

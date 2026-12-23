@@ -14,11 +14,19 @@ python -m app.model              # one time: downloads the small language model 
 python -m app.server
 ```
 
-Open http://localhost:8000.
+Open http://localhost:8000. The window where the app started shows a setup code. Use it to make the first account.
 
-To make invented resumes for a demo: `python samples.py demo-resumes`
+To make invented resumes for a demo: `pip install -r requirements-dev.txt`, then `python samples.py demo-resumes`
 
-**Caution:** The app has no login. It answers only on the same computer. Add a login before you put it on a server.
+To install it on a server or in Microsoft Teams, read [INSTALL.md](INSTALL.md).
+
+## Who sees what
+
+- **Jobs** are shared. All HR people can add, change and copy them.
+- **Resumes, results and added words** are private to each HR person.
+- **The shortlist** goes to management. A person is on it only after HR sends them there.
+- **Open positions** shows all jobs to HR and management, with numbers only.
+- Nobody can delete a job. HR moves it to the archive when all its positions are filled, and can open it again.
 
 ## How it decides
 
@@ -48,6 +56,8 @@ If a job has no nice-to-haves, the other parts share the 100 points.
 | `HR_DATA` | Database and stored files | `client-data/app` |
 | `HR_COMPANY` | First company rules. After a change in the app, the app uses its own copy. | `client-data/company.json` |
 | `PORT` | Port | `8000` |
+| `HR_HOST` | Address where the app answers | `127.0.0.1`, this computer only |
+| `HR_HTTPS` | Set to `1` behind a proxy that gives https | off |
 
 ## Version without a server
 
@@ -60,5 +70,6 @@ If a job has no nice-to-haves, the other parts share the 100 points.
 ## Test
 
 ```
+pip install -r requirements-dev.txt
 python -m pytest
 ```

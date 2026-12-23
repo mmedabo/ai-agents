@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from datetime import date
 
 HEADINGS = {
+    "top": r"contacts?(?: me| details| info(?:rmation)?)?|personal (?:details|particulars|info(?:rmation)?|data)|联系方式|个人信息|基本信息",
     "experience": r"(?:work(?:ing)?|professional|employment|career|relevant|job)?\s*(?:experiences?|history)|employment|career history|工作经[历验]|工作经历|职业经历|实习经历",
     "education": r"educations?(?:al)?(?: background| history| and (?:training|certifications?))?|academic (?:background|qualifications?|history)|qualifications?|教育背景|教育经历|学历",
     "skills": r"(?:key |core |technical |professional |other |it |computer )?(?:skills?|competenc(?:y|ies)|expertise)(?: (?:and|&) \w+)?|tools|专业技能|技能|技能特长",
@@ -152,6 +153,12 @@ class Resume:
                 continue
             if re.fullmatch(r"[\u4e00-\u9fff]{2,4}", line) or (1 < len(line.split()) <= 6 and len(line) < 45):
                 return line.title() if line.isupper() else line
+        # Some layouts put the name lower on the page. The email address then helps to find it.
+        if email := re.search(r"([\w.+-]+)@", self.text):
+            for line in self.lines:
+                words = line.text.split()
+                if 1 < len(words) <= 5 and "@" not in line.text and all(re.fullmatch(r"[^\W\d_][\w.'-]*", w) for w in words) and any(len(w) > 2 and w.lower() in email[1].lower() for w in words):
+                    return line.text.strip().title() if line.text.isupper() else line.text.strip()
         stem = re.sub(r"\.\w+$", "", self.filename)
         return re.sub(r"(?i)[_\-]+|\b(resume|cv)\b", " ", stem).strip() or "Name not found"
 
@@ -202,12 +209,13 @@ class Resume:
 
     def places(self) -> tuple[list[tuple[str, Line]], bool]:
         """Where the person says they live. Employer locations do not count. Also: do they offer to relocate?"""
-        labelled, header, moves = [], [], False
-        for n, line in enumerate(self.lines):
+        labelled, header, moves, n = [], [], False, 0
+        for line in self.lines:
+            n = n + 1 if line.section == "top" else 0  # only the first lines after the name, or after "Contact"
             if PRIVATE.search(line.text) or line.section in ("references", "education"):
                 continue
             label = re.match(r"\W*(?:home |current |residential )?(?:address|location|residence|based in|lives? in|living in|现居地?|地址|所在地|居住地)", line.text, re.I)
-            if not label and (line.section != "top" or n > 12 or len(line.text) > 110 or RANGE.search(line.text)):
+            if not label and (line.section != "top" or n > 13 or len(line.text) > 110 or RANGE.search(line.text)):
                 continue
             for part in re.split(r"[|•·;]", line.text):
                 if re.search(r"relocat", part, re.I):

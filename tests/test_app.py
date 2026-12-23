@@ -22,16 +22,38 @@ def work(*lines):
     return "Ann Lee\nSingapore\nWork Experience\n" + "\n".join(lines)
 
 
+PASSWORD = "correct horse"
+
+
+def visitor():
+    from app import server
+    return TestClient(server.app, headers={"Origin": "http://testserver"})
+
+
+def person(client, name, role):
+    """Add a person, sign in, and choose an own password."""
+    email = f"{name.lower()}@example.com"
+    assert client.post("/api/users", json={"name": name, "email": email, "role": role, "password": "first-password"}).status_code == 200
+    c = visitor()
+    assert c.post("/api/login", json={"email": email, "password": "first-password"}).status_code == 200
+    assert c.get("/api/state").status_code == 403  # not before the own password
+    assert c.post("/api/password", json={"old": "first-password", "new": PASSWORD}).status_code == 200
+    return c
+
+
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     monkeypatch.setenv("HR_DATA", str(tmp_path / "data"))
     monkeypatch.setenv("HR_COMPANY", str(tmp_path / "none.json"))
     monkeypatch.setenv("HR_MODEL", str(tmp_path / "none"))
     monkeypatch.delenv("HR_INBOX", raising=False)
-    from app import model, server
-    importlib.reload(rules), importlib.reload(model), importlib.reload(server)
+    from app import login, model, server
+    importlib.reload(rules), importlib.reload(model), importlib.reload(login), importlib.reload(server)
+    assert login.COST == 2**15
+    monkeypatch.setattr(login, "COST", 2**4)  # only to make the tests fast
     samples.make(tmp_path / "cv")
-    c = TestClient(server.app)
+    c = visitor()
+    assert c.post("/api/setup", json={"code": server.setup_code, "name": "Nina", "email": "nina@example.com", "password": PASSWORD}).status_code == 200
     c.put("/api/company", json=COMPANY)
     c.job = c.post("/api/jobs", data={"text": samples.JOB}).json()["id"]
     c.cv, c.inbox = tmp_path / "cv", server.INBOX
@@ -173,9 +195,8 @@ def test_folder_and_delete(client):
     assert len(client.people()) == 10
     client.delete(f"/api/resumes/{client.people()['Ann Lee']['id']}")
     assert "Ann Lee" not in client.people()  # the folder scan does not bring it back
-    client.delete(f"/api/jobs/{client.job}")
     from app import server
-    assert not list((server.DATA / "files").iterdir())
+    assert len(list((server.DATA / "files").iterdir())) == 9  # the content is gone too
 
 
 def test_excel_has_everyone_and_no_formulas(client):
@@ -185,7 +206,9 @@ def test_excel_has_everyone_and_no_formulas(client):
 
 
 def test_other_sites_cannot_change_anything(client):
-    assert client.delete(f"/api/jobs/{client.job}", headers={"Origin": "https://evil.example"}).status_code == 403
+    path = f"/api/jobs/{client.job}/filled"
+    assert client.post(path, json={"filled": True}, headers={"Origin": "https://evil.example"}).status_code == 403
+    assert TestClient(client.app, cookies=client.cookies).post(path, json={"filled": True}).status_code == 403  # no origin at all
 
 
 def test_damaged_file_does_not_stop_the_batch(tmp_path):
@@ -204,3 +227,133 @@ def test_difficult_resumes():
     assert (dev["U1"], dev["R1"], tier) == ("no", "yes", "no")
     carol, _ = look("Carol Lim\nNationality: Singaporean\nWork Experience\nBuyer\nJan 2022 - Present\n- Excel reports")
     assert carol["U1"] == "missing"
+
+
+def test_nothing_opens_without_sign_in(client):
+    from app import server
+    stranger = visitor()
+    checked = 0
+    for route in server.app.routes:
+        path = route.path.replace("{job_id}", "1").replace("{resume_id}", "1").replace("{user_id}", "1")
+        if path.startswith("/api/") and path not in server.NO_LOGIN:
+            for method in route.methods - {"HEAD"}:
+                assert stranger.request(method, path).status_code == 401, path
+                checked += 1
+    assert checked >= 18
+    assert stranger.get("/api/me").json() == {"user": None, "first": False}
+
+
+def test_first_account_needs_the_code_and_works_once(client):
+    from app import server
+    again = {"name": "Eve", "email": "eve@example.com", "password": PASSWORD}
+    assert "not correct" in visitor().post("/api/setup", json={**again, "code": "x"}).json()["detail"]
+    assert "already exists" in visitor().post("/api/setup", json={**again, "code": server.setup_code}).json()["detail"]
+
+
+def test_passwords(client):
+    v = visitor()
+    wrong = lambda email: v.post("/api/login", json={"email": email, "password": "wrong password"}).json()["detail"]
+    assert wrong("nina@example.com") == wrong("nobody@example.com")  # does not show which accounts exist
+    for _ in range(8):
+        wrong("nina@example.com")
+    assert "wait" in v.post("/api/login", json={"email": "NINA@example.com", "password": PASSWORD}).json()["detail"]
+    from app import server
+    with server.closing(server.db()) as con:
+        assert PASSWORD not in str([tuple(r) for r in con.execute("SELECT * FROM users")])
+        assert client.cookies["desk"] not in str([tuple(r) for r in con.execute("SELECT * FROM sessions")])
+    assert "10 characters" in client.post("/api/password", json={"old": PASSWORD, "new": "short"}).json()["detail"]
+    old = client.cookies["desk"]
+    client.post("/api/password", json={"old": PASSWORD, "new": "another good one"})
+    assert TestClient(client.app, cookies={"desk": old}).get("/api/state").status_code == 401  # old sessions end
+    client.post("/api/logout")
+    assert client.get("/api/state").status_code == 401
+
+
+def test_jobs_are_shared_and_results_are_private(client):
+    omar = person(client, "Omar", "hr")
+    job = omar.get(f"/api/jobs/{client.job}").json()
+    assert job["people"] == [] and job["job"]["creator_name"] == "Nina" and "nina@example.com" not in str(job)
+    theirs = client.people()["Marcus Lee"]["id"]
+    assert omar.get(f"/api/resumes/{theirs}/file").status_code == 404
+    assert omar.delete(f"/api/resumes/{theirs}").status_code == 404
+    assert omar.post(f"/api/resumes/{theirs}/confirm", json={"key": "U4", "value": True}).status_code == 404
+    assert omar.post("/api/shortlist", json={"ids": [theirs], "on": True}).status_code == 404
+    assert omar.get("/api/users").status_code == 403
+    # the same file is a separate resume for each person
+    data = (client.cv / "Marcus Lee.pdf").read_bytes()
+    assert omar.post(f"/api/jobs/{client.job}/resumes", files=[("files", ("Marcus Lee.pdf", data))]).json()["added"] == 1
+    assert len(omar.get(f"/api/jobs/{client.job}").json()["people"]) == 1 and len(client.people()) == 9
+    # words are private too
+    status = lambda c: next(x["status"] for p in c.get(f"/api/jobs/{client.job}").json()["people"] if p["name"] == "Marcus Lee" for x in p["checks"] if x["label"] == "Telecom")
+    client.post("/api/words", json={"label": "Telecom", "word": "Fabrikam"})
+    assert (status(client), status(omar)) == ("yes", "missing")
+    # a change of the shared job reaches both
+    omar.post(f"/api/jobs/{client.job}/ask", json={"text": "add SAP"})
+    assert "SAP" in [c["text"] for c in client.get(f"/api/jobs/{client.job}").json()["job"]["criteria"]]
+
+
+def test_viewer_sees_only_the_shortlist_and_changes_nothing(client):
+    boss = person(client, "Boss", "viewer")
+    assert boss.get(f"/api/jobs/{client.job}").json()["people"] == []  # a good fit does not go there by itself
+    people = client.people()
+    client.post("/api/shortlist", json={"ids": [people["Marcus Lee"]["id"]], "on": True})
+    seen = boss.get(f"/api/jobs/{client.job}").json()["people"]
+    assert [(p["name"], p["sender"]) for p in seen] == [("Marcus Lee", "Nina")]
+    assert boss.get(f"/api/resumes/{people['Marcus Lee']['id']}/file").status_code == 200
+    assert boss.get(f"/api/resumes/{people['Tan Wei Ling']['id']}/file").status_code == 404
+    sheet = load_workbook(io.BytesIO(boss.get(f"/api/jobs/{client.job}/excel").content)).active
+    assert sheet.max_row == 2
+    assert boss.post(f"/api/jobs/{client.job}/ask", json={"text": "remove excel"}).status_code == 403
+    assert boss.put("/api/company", json=COMPANY).status_code == 403
+    assert boss.post(f"/api/jobs/{client.job}/filled", json={"filled": True}).status_code == 403
+    client.post("/api/shortlist", json={"ids": [people["Marcus Lee"]["id"]], "on": False})
+    assert boss.get(f"/api/jobs/{client.job}").json()["people"] == []
+
+
+def count(c, job_id, positions, hired):
+    job = c.get(f"/api/jobs/{job_id}").json()["job"]
+    return c.put(f"/api/jobs/{job_id}", json={"title": job["title"], "criteria": job["criteria"], "off": job["off"], "positions": positions, "hired": hired})
+
+
+def test_management_follows_the_open_positions(client):
+    boss, omar = person(client, "Boss", "viewer"), person(client, "Omar", "hr")
+    omar.post("/api/jobs", data={"text": "Clerk, must have Excel", "positions": 2})
+    assert count(client, client.job, 3, 1).status_code == 200
+    assert count(client, client.job, 2, 3).status_code == 400 and count(client, client.job, 0, 0).status_code == 400
+    client.post("/api/shortlist", json={"ids": [client.people()["Tan Wei Ling"]["id"]], "on": True})
+    jobs = {j["title"]: (j["positions"], j["hired"], j["received"], j["listed"], j["days"], j["creator_name"]) for j in boss.get("/api/state").json()["jobs"]}
+    assert jobs == {"Clerk": (2, 0, 0, 0, 0, "Omar"), "Sales Operations Executive": (3, 1, 9, 1, 0, "Nina")}
+    assert "example.com" not in str(boss.get("/api/state").json()["jobs"])
+    sheet = load_workbook(io.BytesIO(boss.get("/api/positions/excel").content)).active
+    assert [c.value for c in sheet[3]][:5] == ["Sales Operations Executive", 2, 1, 3, "Open"]
+
+
+def test_a_job_goes_to_the_archive_and_nobody_can_delete_it(client):
+    omar, boss = person(client, "Omar", "hr"), person(client, "Boss", "viewer")
+    client.post("/api/shortlist", json={"ids": [client.people()["Tan Wei Ling"]["id"]], "on": True})
+    path = f"/api/jobs/{client.job}"
+    assert client.delete(path).status_code == 405 and omar.delete(path).status_code == 405
+    assert "1 position is still open" in omar.post(path + "/filled", json={"filled": True}).json()["detail"]
+    count(omar, client.job, 1, 1)
+    assert omar.post(path + "/filled", json={"filled": True}).status_code == 200
+    job = client.get(path).json()
+    assert job["job"]["filled_by"] == "Omar" and len(job["people"]) == 9  # the results stay
+    assert boss.get(path).json()["people"] == []
+    assert "archive" in client.post(path + "/ask", json={"text": "add SAP"}).json()["detail"]
+    assert "archive" in client.put(path, json={"title": "x", "criteria": [], "off": [], "positions": 1, "hired": 0}).json()["detail"]
+    assert "archive" in client.post(path + "/resumes", files=[("files", ("a.txt", b"x"))]).json()["detail"]
+    client.post(path + "/filled", json={"filled": False})
+    assert client.post(path + "/ask", json={"text": "add SAP"}).json()["changed"]
+
+
+def test_remove_a_person(client):
+    omar = person(client, "Omar", "hr")
+    job = omar.post("/api/jobs", data={"text": "Clerk, must have Excel"}).json()["id"]
+    omar.post(f"/api/jobs/{job}/resumes", files=[("files", ("a.txt", work("Clerk Jan 2020 - Present", "- Excel " * 20).encode()))])
+    users = {u["name"]: u["id"] for u in client.get("/api/users").json()}
+    assert "own account" in client.delete(f"/api/users/{users['Nina']}").json()["detail"]
+    client.delete(f"/api/users/{users['Omar']}")
+    assert omar.get("/api/state").status_code == 401
+    assert job in [j["id"] for j in client.get("/api/state").json()["jobs"]]  # the shared job stays
+    from app import server
+    assert len(list((server.DATA / "files").iterdir())) == 9  # the private resume is gone

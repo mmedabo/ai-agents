@@ -7,8 +7,3 @@ openpyxl
 numpy
 onnxruntime
 tokenizers<1
-# tests, sample resumes and the browser version only
-pytest
-httpx
-reportlab
-pypdf

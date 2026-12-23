@@ -14,6 +14,8 @@ import types
 from pathlib import Path
 
 ROUTES = []
+# The page belongs to one person, so there is no sign-in here.
+REQUEST = types.SimpleNamespace(state=types.SimpleNamespace(user={"id": 1, "name": "Demo", "role": "admin", "demo": True, "temporary": 0}))
 
 
 class HTTPException(Exception):
@@ -27,6 +29,8 @@ class FastAPI:
 
     def middleware(self, _):
         return lambda f: f
+
+    exception_handler = middleware
 
     def _route(self, method, path):
         pattern = re.compile(re.sub(r"\{(\w+)\}", r"(?P<\1>\\d+)", path) + "$")
@@ -72,7 +76,7 @@ class PdfDocument:
         return len(self.pages)
 
     def __getitem__(self, n):
-        page = types.SimpleNamespace(get_text_range=self.pages[n].extract_text)
+        page = types.SimpleNamespace(get_text_range=self.pages[n].extract_text, count_rects=lambda: 0)  # no column search
         return types.SimpleNamespace(get_textpage=lambda: page)
 
     def close(self):
@@ -92,7 +96,7 @@ os.environ.setdefault("HR_DATA", "/data")
 from app import server  # noqa: E402
 
 
-def handle(method, path, body="", text="", files=()):
+def handle(method, path, body="", text="", files=(), positions=1):
     """Return (status, media type, bytes)."""
     for m, pattern, function in ROUTES:
         found = pattern.match(path) if m == method else None
@@ -105,7 +109,7 @@ def handle(method, path, body="", text="", files=()):
             elif isinstance(p.annotation, type) and issubclass(p.annotation, BaseModel):
                 values[name] = p.annotation(**json.loads(body))
             else:
-                values[name] = {"text": text, "file": uploads[0] if uploads else None, "files": uploads}[name]
+                values[name] = {"text": text, "file": uploads[0] if uploads else None, "files": uploads, "request": REQUEST, "positions": positions}[name]
         try:
             out = function(**values)
         except HTTPException as e:
@@ -119,6 +123,8 @@ def handle(method, path, body="", text="", files=()):
 def seed(samples):
     """Open the demo with one invented job and invented resumes."""
     samples = json.loads(samples)
+    with server.closing(server.db()) as con, con:
+        con.execute("INSERT INTO users(id, name, role) VALUES (1, 'Demo', 'admin')")
     handle("PUT", "/api/company", json.dumps(samples["company"]))
     handle("POST", "/api/jobs", text=samples["job"])
     handle("POST", "/api/jobs/1/resumes", files=[(name, data.encode()) for name, data in samples["resumes"].items()])

@@ -105,7 +105,7 @@ dialog::backdrop{background:#15232c80}
 dialog h2{font-size:21px;margin-bottom:6px}
 dialog p{color:var(--soft)}
 dialog label.f{display:block;font-weight:600;margin:16px 0 5px}
-dialog textarea,dialog input[type=text],dialog select{width:100%;border:1px solid #9fb0bc;border-radius:8px;padding:9px 12px;background:#fff}
+dialog textarea,dialog input[type=text],dialog input[type=number],dialog input.pw,dialog select{width:100%;border:1px solid #9fb0bc;border-radius:8px;padding:9px 12px;background:#fff}
 dialog textarea{min-height:170px;resize:vertical}
 .foot{display:flex;gap:10px;justify-content:flex-end;margin-top:20px;flex-wrap:wrap}
 .foot .away{margin-right:auto}
@@ -117,6 +117,31 @@ dialog textarea{min-height:170px;resize:vertical}
 .err{color:var(--no-ink);font-weight:600;margin-top:10px}
 body.drop::after{content:"Drop the resumes here";position:fixed;inset:14px;border:3px dashed var(--pen);border-radius:16px;background:#dfe6f7ee;display:grid;place-items:center;font-size:28px;font-weight:700;color:var(--pen);z-index:9}
 .back{display:none}
+#board{flex:1;overflow:auto;padding:26px 24px 50px}
+#board>div{max-width:1080px;margin:0 auto}
+#board h2{font-size:19px;margin:30px 0 8px}
+.total{font-size:28px;font-weight:700;line-height:1.25;margin-bottom:14px}
+.role{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1.4fr) repeat(3,90px);gap:4px 16px;width:100%;text-align:left;border:1px solid transparent;border-radius:10px;background:var(--sheet);padding:13px 16px;margin-bottom:6px;align-items:center}
+button.role:hover{border-color:#9fb0bc}
+.role.names{background:none;padding-top:0;padding-bottom:0;font-size:13.5px;color:var(--soft);margin:18px 0 6px}
+.role b{overflow-wrap:anywhere}.role small{display:block;color:var(--soft);font-size:13.5px}
+.role>span:nth-child(n+3){text-align:right;font-variant-numeric:tabular-nums}
+.seats{display:flex;gap:3px;flex-wrap:wrap;margin-top:5px}
+.seats i{width:20px;height:9px;border-radius:2px;background:var(--yes)}
+.seats i.free{background:none;box-shadow:inset 0 0 0 1.5px #6f818d}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+@media (max-width:760px){.role{grid-template-columns:repeat(3,1fr)}.role>:first-child,.role>:nth-child(2){grid-column:1/-1}.role>span:nth-child(n+3){text-align:left}.role.names{display:none}.role [data-l]::before{content:attr(data-l);display:block;font-size:12.5px;color:var(--soft)}}
+.gate{max-width:400px;margin:9vh auto;padding:0 24px}
+.gate h2{font-size:26px;margin-bottom:6px}.gate p:not(.err){color:var(--soft)}
+.gate label{display:block;font-weight:600;margin:14px 0 5px}
+.gate input{width:100%;border:1px solid #9fb0bc;border-radius:8px;padding:10px 12px;background:#fff}
+.gate .btn{width:100%;margin-top:20px;padding:10px}
+.sent{font-size:12px;font-weight:600;background:var(--yes);color:var(--yes-ink);border-radius:4px;padding:0 6px;margin-left:6px;white-space:nowrap}
+.group .link{margin-left:auto;font-size:13.5px;font-weight:400}
+.chip.flat{cursor:default}.chip.flat:hover{text-decoration:none}
+.who-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:9px 0;border-top:1px solid var(--rule);align-items:center}
+.who-row span{color:var(--soft);font-size:13.5px;overflow-wrap:anywhere}
+.viewer .talk{display:none}
 
 @media (max-width:1240px){.right{grid-template-columns:minmax(0,1fr)}.paperside{position:static;max-height:none;padding:0 22px 40px}.why{padding-bottom:20px}}
 @media (max-width:760px){
@@ -146,6 +171,7 @@ body.drop::after{content:"Drop the resumes here";position:fixed;inset:14px;borde
   </section>
   <section class="right" id="right" aria-label="Details"></section>
 </main>
+<section id="board" aria-label="Open positions" hidden></section>
 <dialog id="box"></dialog>
 <input type="file" id="files" multiple accept=".pdf,.docx,.doc,.txt" hidden>
 <script>
@@ -155,12 +181,13 @@ function h(tag, props = {}, ...kids) {
   const [name, ...cls] = tag.split("."), el = document.createElement(name)
   if (cls.length) el.className = cls.join(" ")
   for (const [k, v] of Object.entries(props)) k.startsWith("on") ? el.addEventListener(k.slice(2), v) : k in el && k !== "list" ? el[k] = v : el.setAttribute(k, v)
-  el.append(...kids.flat().filter(k => k !== null && k !== undefined && k !== false && k !== ""))
+  el.append(...kids.flat(Infinity).filter(k => k !== null && k !== undefined && k !== false && k !== ""))
   return el
 }
 const GROUPS = {good: "Good fit", maybe: "Maybe", no: "Not a fit", unread: "Could not read"}
 const SIGN = {yes: "✓", partly: "?", missing: "?", no: "✕"}, WORD = {yes: "Yes", partly: "Check", missing: "Not stated", no: "No"}
-let S = null, job = null, people = [], open = null, only = null, versus = null, today = false
+const ROLE = {admin: "HR, and adds people", hr: "HR", viewer: "Sees the shortlist only"}
+let S = null, job = null, people = [], open = null, only = null, versus = null, today = false, sent = false, looks = false, board = null
 
 async function api(path, method = "GET", body) {
   const opt = {method}
@@ -169,6 +196,7 @@ async function api(path, method = "GET", body) {
   let r
   try { r = await fetch("/api/" + path, opt) } catch { throw new Error("The app does not answer. Check that it is running.") }
   const data = await r.json().catch(() => ({}))
+  if (r.status === 401) { gate(false); throw new Error("Please sign in.") }
   if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : "That did not work. Please try again.")
   return data
 }
@@ -177,6 +205,9 @@ const guard = fn => async (...a) => { try { return await fn(...a) } catch (e) { 
 
 async function load(id) {
   S = await api("state")
+  looks = S.me.role === "viewer"
+  document.body.classList.toggle("viewer", looks)
+  board ??= looks  // management starts with the list of positions
   const pick = id ?? job?.id ?? +localStorage.job
   const found = S.jobs.find(j => j.id === pick) || S.jobs[0]
   if (found) { const d = await api("jobs/" + found.id); job = d.job; people = d.people; localStorage.job = job.id }
@@ -184,47 +215,113 @@ async function load(id) {
   if (!people.some(p => p.id === open)) open = innerWidth > 760 ? people[0]?.id ?? null : null
   draw()
 }
-const saveJob = guard(async change => { await api("jobs/" + job.id, "PUT", {title: job.title, criteria: job.criteria, off: job.off, ...change}); await load() })
+async function begin() {
+  const m = await api("me")
+  if (!m.user) return gate(m.first)
+  if (m.user.temporary) return ownPassword(true)
+  await load()
+}
+function gate(first, wrong) {
+  S = job = null; people = []; board = null; $("board").hidden = true
+  if ($("box").open) $("box").close()
+  $("main").hidden = true
+  const field = (id, label, type = "text", auto = "off") => [h("label", {htmlFor: id}, label), h("input", {id, type, autocomplete: auto, required: true})]
+  const form = h("form.gate", {onsubmit: async e => {
+    e.preventDefault()
+    const v = Object.fromEntries([...form.querySelectorAll("input")].map(x => [x.id, x.value])), b = form.querySelector("button")
+    b.disabled = true
+    try { await api(first ? "setup" : "login", "POST", v); await begin() } catch (x) { form.querySelector(".err").textContent = x.message } finally { b.disabled = false }
+  }},
+    h("h2", {}, first ? "Make the first account" : "Sign in"),
+    h("p", {}, first ? "This account can add other people later." : "Ask your HR administrator if you have no account."),
+    first ? [field("code", "Setup code, from the window where the app started"), field("name", "Your name", "text", "name")] : [],
+    field("email", "Email address", "email", "username"), field("password", first ? "Password, 10 characters or more" : "Password", "password", first ? "new-password" : "current-password"),
+    h("p.err", {role: "alert"}, wrong), h("button.btn.main", {}, first ? "Make account" : "Sign in"))
+  $("head").classList.add("first")
+  $("head").replaceChildren(form)
+  form.querySelector("input").focus()
+}
+const saveJob = guard(async change => { await api("jobs/" + job.id, "PUT", {title: job.title, criteria: job.criteria, off: job.off, positions: job.positions, hired: job.hired, ...change}); await load() })
 
 // ---------- page ----------
 function draw() {
-  $("main").hidden = !job
+  $("board").hidden = !board
+  $("main").hidden = !job || board
   $("head").classList.toggle("first", !job)
   drawHead()
+  if (board) return drawBoard()
   if (!job) return
   drawList(); drawRight()
 }
 function drawHead() {
+  const account = S.me.demo ? null : h("button.btn", {onclick: myAccount}, S.me.name)
+  if (board) {
+    $("head").classList.remove("first")
+    return $("head").replaceChildren(h("div.top", {}, h("h1", {style: "font-size:23px;margin-right:auto"}, "Open positions"), h("a.btn", {href: "/api/positions/excel", "data-name": "open-positions.xlsx", style: "text-decoration:none;color:inherit"}, "Excel file"),
+      job && h("button.btn.main", {onclick: () => { board = false; draw() }}, looks ? "See the shortlists" : "Back to resumes"), account))
+  }
+  if (!job && looks) return $("head").replaceChildren(h("div.top", {style: "justify-content:end"}, account), h("div.empty", {}, h("h2", {}, "No shortlist yet"), h("p", {}, "HR sends people here. Come back later.")))
   if (!job) {
-    $("head").replaceChildren(h("div.empty", {}, h("h2", {}, "Who do you want to hire?"),
+    $("head").replaceChildren(h("div.top", {style: "justify-content:end"}, account), h("div.empty", {}, h("h2", {}, "Who do you want to hire?"),
       h("p", {}, "Describe the job. Then add the resumes. You get a sorted list, with the reason for each person."),
       h("button.btn.main", {onclick: newJob}, "Add your first job")))
     return
   }
+  const choose = h("select", {"aria-label": "Job", onchange: guard(async e => { open = only = versus = null; $("reply").hidden = true; await load(+e.target.value) })},
+    [["Open jobs", S.jobs.filter(j => !j.filled)], ["Archive", S.jobs.filter(j => j.filled)]].map(([name, some]) => some.length ? h("optgroup", {label: name},
+      some.map(j => h("option", {value: j.id, selected: j.id === job.id}, j.title + (j.today ? ` (${j.today} new today)` : "")))) : null))
+  const positions = h("button.btn", {onclick: () => { board = true; draw() }}, "Open positions")
+  if (looks) {
+    const flat = g => job.criteria.filter(c => c.group === g).map(c => h("span.chip.flat." + g, {}, c.label)), nice = flat("nice")
+    return $("head").replaceChildren(h("div.top", {}, choose, positions, account),
+      h("div.want", {}, h("span.say", {}, "The person must have"), flat("must"), nice.length ? [h("span.say", {}, "It helps to have"), nice] : []))
+  }
+  if (job.filled) return $("head").replaceChildren(h("div.top", {}, choose, positions, h("button.btn", {onclick: newJob}, "New job"), account),
+    h("div.want", {}, h("span.say", {}, `This job is in the archive. ${job.filled_by} marked it as filled on ${job.filled}.`), h("button.btn.small", {onclick: guard(async () => { await fill(false); await load() })}, "Open again")))
   const chips = g => job.criteria.map((c, i) => c.group === g && h("button.chip." + g, {title: "Click to change", onclick: () => editCriterion(i)}, c.label))
   const add = g => h("button.plus", {onclick: () => addCriterion(g)}, "+ Add")
   const rules = {U1: "Location", U2: "Resume language", U3: "Education", U4: "Speaks " + (S.company.speaks.join(" and ") || "(any)")}
   $("head").replaceChildren(
     h("div.top", {},
-      h("select", {"aria-label": "Job", onchange: guard(async e => { open = only = versus = null; $("reply").hidden = true; await load(+e.target.value) })},
-        S.jobs.map(j => h("option", {value: j.id, selected: j.id === job.id}, j.title + (j.today ? ` (${j.today} new today)` : "")))),
+      choose, positions,
       h("button.btn", {onclick: newJob}, "New job"),
       h("button.btn", {onclick: jobSettings}, "Job settings"),
-      h("button.btn.main", {onclick: () => $("files").click()}, "Add resumes")),
+      h("button.btn.main", {onclick: () => $("files").click()}, "Add resumes"), account),
     h("div.want", {}, h("span.say", {}, "The person must have"), chips("must"), add("must"), h("span.say", {}, "It helps to have"), chips("nice"), add("nice")),
     h("div.company", {}, "Company rules:",
       Object.entries(rules).map(([k, v]) => h("label", {}, h("input", {type: "checkbox", checked: !job.off.includes(k),
         onchange: e => saveJob({off: e.target.checked ? job.off.filter(x => x !== k) : [...job.off, k]})}), v)),
       h("button.link", {onclick: companyRules}, "Change rules")))
 }
+function drawBoard() {
+  const now = S.jobs.filter(j => !j.filled), old = S.jobs.filter(j => j.filled), free = now.reduce((n, j) => n + j.positions - j.hired, 0)
+  const days = n => n === 0 ? "today" : n === 1 ? "1 day" : `${n} days`
+  const line = j => {
+    const left = j.positions - j.hired, cells = [
+      h("span", {}, h("b", {}, j.title), h("small", {}, j.filled ? `Filled on ${j.filled}` : `Opened by ${j.creator_name || "HR"}`)),
+      h("span", {}, j.filled ? `${j.hired} filled` : left ? `${left} of ${j.positions} open` : `All ${j.positions} filled`,
+        j.positions <= 12 && h("span.seats", {"aria-hidden": "true"}, Array.from({length: j.positions}, (_, i) => h(i < j.hired ? "i" : "i.free")))),
+      h("span", {"data-l": j.filled ? "Took" : "Open for"}, days(j.days)), h("span", {"data-l": "Resumes"}, j.received), h("span", {"data-l": "Shortlist"}, j.listed)]
+    return j.filled && looks ? h("div.role", {}, cells) : h("button.role", {onclick: guard(async () => { board = false; open = only = versus = null; await load(j.id) })}, cells)
+  }
+  const names = third => h("div.role.names", {"aria-hidden": "true"}, ["Job", "Positions", third, "Resumes", "Shortlist"].map(t => h("span", {}, t)))
+  $("board").replaceChildren(h("div", {}, h("p.total", {}, now.length ? `${free} position${free === 1 ? "" : "s"} open in ${now.length} job${now.length === 1 ? "" : "s"}` : "No open positions"),
+    now.length ? [names("Open for"), now.map(line)] : [], old.length ? [h("h2", {}, "Archive"), names("Took"), old.map(line)] : []))
+}
 function drawList() {
-  const shown = people.filter(p => (!only || only.includes(p.id)) && (!today || p.today)), fresh = people.filter(p => p.today).length
-  $("bar").replaceChildren(h("span", {}, `${people.length} resume${people.length === 1 ? "" : "s"} checked` + (fresh ? `, ${fresh} new today` : "")),
-    only ? h("button.link", {onclick: () => { only = null; draw() }}, "Show everyone") : h("label", {}, h("input", {type: "checkbox", checked: today, onchange: e => { today = e.target.checked; drawList() }}), "New today only"))
+  const shown = people.filter(p => (!only || only.includes(p.id)) && (!today || p.today) && (!sent || p.shortlist)), fresh = people.filter(p => p.today).length
+  if (looks) {
+    $("bar").replaceChildren(h("span", {}, `${people.length} ${people.length === 1 ? "person" : "people"} on the shortlist`), h("a.link", {href: `/api/jobs/${job.id}/excel`, "data-name": "shortlist.xlsx"}, "Excel file"))
+    return $("list").replaceChildren(...people.map(row))
+  }
+  const tick = (label, on, set) => h("label", {}, h("input", {type: "checkbox", checked: on, onchange: e => { set(e.target.checked); drawList() }}), label)
+  $("bar").replaceChildren(h("span", {}, `${people.length} resume${people.length === 1 ? "" : "s"}` + (fresh ? `, ${fresh} new` : "")),
+    only ? h("button.link", {onclick: () => { only = null; draw() }}, "Show everyone") : h("span", {}, tick("New today", today, v => today = v), " ", tick("Shortlist", sent, v => sent = v)))
   const out = []
   for (const [tier, title] of Object.entries(GROUPS)) {
     const some = shown.filter(p => p.tier === tier)
-    if (some.length) out.push(h("h2.group", {}, title, h("span", {}, some.length)), ...some.map(row))
+    const rest = tier === "good" ? some.filter(p => !p.shortlist) : []
+    if (some.length) out.push(h("h2.group", {}, title, h("span", {}, some.length), rest.length > 1 && h("button.link", {onclick: () => send(rest, true)}, "Send all to shortlist")), ...some.map(row))
   }
   if (!people.length) out.push(h("div.empty", {}, h("h2", {}, "No resumes yet"), h("p", {}, "Drop the files here, or put them in the folder of this job."), h("button.btn.main", {onclick: () => $("files").click()}, "Add resumes")))
   else if (!shown.length) out.push(h("p.empty", {}, "Nobody to show here."))
@@ -232,8 +329,12 @@ function drawList() {
   const say = t => () => { $("say").value = t; $("ask").requestSubmit() }
   $("quick").replaceChildren(h("button.btn.small", {onclick: say("top 3")}, "Top 3"), h("button.btn.small", {onclick: say("compare 1 and 2")}, "Compare 1 and 2"), h("button.btn.small", {onclick: say("excel")}, "Excel file"))
 }
+const send = guard(async (some, on) => {
+  await api("shortlist", "POST", {ids: some.map(p => p.id), on}); await load()
+  tell(on ? `${some.length === 1 ? some[0].name + " is" : some.length + " people are"} now on the shortlist. Management can see ${some.length === 1 ? "this resume" : "these resumes"}.` : `${some[0].name} is not on the shortlist now.`)
+})
 const row = p => h("button.person", {"aria-current": String(p.id === open && !versus), onclick: () => { open = p.id; versus = null; document.body.classList.add("reading"); drawList(); drawRight(); $("right").scrollTop = 0 }},
-  h("span.n", {}, p.rank), h("span.who", {}, p.name, p.today && h("span.new", {}, "New")), h("span.pts", {title: "Match, of 100"}, p.score ?? ""),
+  h("span.n", {}, p.rank), h("span.who", {}, p.name, p.today && !looks && h("span.new", {}, "New"), p.shortlist && !looks && h("span.sent", {}, "Shortlist")), h("span.pts", {title: "Match, of 100"}, p.score ?? ""),
   h("span.line", {}, p.verdict),
   h("span.ticks", {"aria-hidden": "true"}, p.checks.filter(c => c.group !== "company").map(c => h("i.s-" + c.status, {title: `${c.label}: ${WORD[c.status]}`}))))
 
@@ -243,13 +344,13 @@ function drawRight() {
   const p = people.find(p => p.id === open)
   if (!p) return $("right").replaceChildren(back, people.length ? h("div.empty", {}, "Choose a person to see the reasons.") : "")
   const part = (title, g) => { const cs = p.checks.filter(c => c.group === g); return cs.length ? [h("h3", {}, title), ...cs.map(c => checkRow(p, c))] : [] }
-  const questions = p.tier === "no" ? [] : p.checks.map(c => c.ask).filter(Boolean)
+  const questions = p.tier === "no" && !p.shortlist ? [] : p.checks.map(c => c.ask).filter(Boolean)
   $("right").replaceChildren(back,
     h("article.why." + p.tier, {},
       h("h2", {}, p.name),
-      h("p", {style: "margin-top:6px"}, h("span.tag", {}, GROUPS[p.tier]), p.score !== null && ` ${p.score} of 100`),
-      h("p.sum", {}, p.verdict), p.stands_out && h("p.stand", {}, p.stands_out),
-      part("Must have", "must"), part("Nice to have", "nice"), part("Company rules", "company"),
+      h("p", {style: "margin-top:6px"}, h("span.tag", {}, GROUPS[p.tier]), p.score !== null && ` ${p.score} of 100`, p.sender && `, sent by ${p.sender}`),
+      h("p.sum", {}, p.verdict), !looks && h("p", {style: "margin-top:10px"}, h("button.btn" + (p.shortlist ? "" : ".main"), {onclick: () => send([p], !p.shortlist)}, p.shortlist ? "Remove from shortlist" : "Send to shortlist")), p.stands_out && h("p.stand", {}, p.stands_out),
+      part("Must have", "must"), part("Nice to have", "nice"), !looks && part("Company rules", "company"),
       questions.length ? [h("h3", {}, "Questions to ask"), h("ul", {}, questions.map(q => h("li", {}, q))),
         h("button.btn.small", {onclick: async e => { await navigator.clipboard.writeText(questions.join("\n")); e.target.textContent = "Copied" }}, "Copy questions")] : [],
       p.flags.length ? [h("h3", {}, "Good to know"), h("ul", {}, p.flags.map(f => h("li", {}, f))), h("p.stand", {}, "These notes do not change the result.")] : [],
@@ -258,14 +359,14 @@ function drawRight() {
         h("ul", {}, p.notes.map(n => h("li", {}, n)))) : []),
     h("div.paperside", {}, p.text && h("div.paper", {id: "paper"}, paper(p)),
       h("div.under", {}, h("a.link", {href: `/api/resumes/${p.id}/file`, target: "_blank", rel: "noopener"}, "Open the original file"),
-        h("button.link", {onclick: () => sure(`Delete the resume of ${p.name}?`, "This removes the file and its text from this app.", () => api("resumes/" + p.id, "DELETE"))}, "Delete this resume"))))
+        !looks && h("button.link", {onclick: () => sure(`Delete the resume of ${p.name}?`, "This removes the file and its text from this app.", () => api("resumes/" + p.id, "DELETE"))}, "Delete this resume"))))
 }
 function checkRow(p, c) {
   const say = v => guard(async () => { await api(`resumes/${p.id}/confirm`, "POST", {key: c.key, value: v}); await load() })
   return h("div.check", {}, h("span.mark.s-" + c.status, {title: WORD[c.status]}, SIGN[c.status]),
     h("div", {}, h("b", {}, c.label), h("p", {}, c.why),
       h("div.acts", {}, c.start !== null && h("button.link", {onclick: () => point(c.id)}, "Show in resume"),
-        c.confirmed !== null ? h("button.link", {onclick: say(null)}, "Undo my answer")
+        looks ? null : c.confirmed !== null ? h("button.link", {onclick: say(null)}, "Undo my answer")
           : (c.status === "partly" || c.status === "missing") && [h("span", {}, "Do you know the answer?"), h("button.btn.small", {onclick: say(true)}, "Yes, it is met"), h("button.btn.small", {onclick: say(false)}, "No")])))
 }
 // The resume text, with one highlighter stroke for each line that was used as proof.
@@ -297,12 +398,12 @@ const close = () => $("box").close()
 const foot = (label, act, ...left) => h("div.foot", {}, left, h("button.btn", {type: "button", onclick: close}, "Cancel"), h("button.btn.main", {onclick: guard(async e => { e.target.disabled = true; try { await act() } finally { e.target.disabled = false } })}, label))
 
 function newJob() {
-  const text = h("textarea", {id: "jd", placeholder: "Buyer, Singapore, 2 to 5 years, must have Excel and procurement, nice to have Mandarin"}), file = h("input", {type: "file", accept: ".pdf,.docx,.txt", id: "jdf"})
+  const many = h("input", {type: "number", id: "jn", min: 1, max: 999, value: 1}), text = h("textarea", {id: "jd", placeholder: "Buyer, Singapore, 2 to 5 years, must have Excel and procurement, nice to have Mandarin"}), file = h("input", {type: "file", accept: ".pdf,.docx,.txt", id: "jdf"})
   box(h("h2", {}, "New job"), h("p", {}, "Paste the job description, or write one short line. I will suggest the requirements. You can change them after."),
-    h("label.f", {htmlFor: "jd"}, "Job description"), text, h("label.f", {htmlFor: "jdf"}, "Or choose a file"), file,
+    h("label.f", {htmlFor: "jd"}, "Job description"), text, h("label.f", {htmlFor: "jdf"}, "Or choose a file"), file, h("label.f", {htmlFor: "jn"}, "Number of positions"), many,
     foot("Create job", async () => {
-      const f = new FormData(); f.append("text", text.value); if (file.files[0]) f.append("file", file.files[0])
-      const j = await api("jobs", "POST", f); open = only = versus = null; close(); await load(j.id)
+      const f = new FormData(); f.append("text", text.value); f.append("positions", many.value || 1); if (file.files[0]) f.append("file", file.files[0])
+      const j = await api("jobs", "POST", f); open = only = versus = null; board = false; close(); await load(j.id)
       tell(j.criteria.length ? "I read these requirements from your text. Click one to change it." : "I found no clear requirements. Click “+ Add” at the top.")
     }))
 }
@@ -334,17 +435,55 @@ function companyRules() {
     foot("Save", async () => { await api("company", "PUT", {places: got(places), written_in: got(written), education: +edu.value, speaks: got(speaks)}); await load(); close() }))
 }
 function jobSettings() {
-  const title = h("input", {type: "text", id: "jt", value: job.title})
-  box(h("h2", {}, "Job settings"), h("label.f", {htmlFor: "jt"}, "Job title"), title,
-    h("label.f", {}, "Resume folder"), h("p", {style: "overflow-wrap:anywhere"}, `${S.inbox}/${job.folder}`), h("p", {}, "New files in this folder show in the list by themselves."),
-    foot("Save", async () => { await saveJob({title: title.value}); close() },
-      h("button.btn.away", {onclick: () => sure(`Delete “${job.title}”?`, "This removes the job and all its resumes from this app. The files in the folder stay.", () => api("jobs/" + job.id, "DELETE"))}, "Delete job")))
+  const title = h("input", {type: "text", id: "jt", value: job.title}), number = (id, value, min) => h("input", {type: "number", id, value, min, max: 999})
+  const all = number("jp", job.positions, 1), hired = number("jh", job.hired, 0)
+  box(h("h2", {}, "Job settings"), h("p", {}, `Everyone in HR sees this job and can change it. Your resumes and results stay private.${S.me.demo ? "" : ` Made by ${job.creator === S.me.id ? "you" : job.creator_name || "a person who left"}.`}`), h("label.f", {htmlFor: "jt"}, "Job title"), title,
+    h("div.two", {}, h("div", {}, h("label.f", {htmlFor: "jp"}, "Number of positions"), all), h("div", {}, h("label.f", {htmlFor: "jh"}, "Positions filled"), hired)),
+    job.creator === S.me.id && [h("label.f", {}, "Resume folder"), h("p", {style: "overflow-wrap:anywhere"}, `${S.inbox}/${job.folder}`), h("p", {}, "New files in this folder show in your list by themselves.")],
+    foot("Save", async () => {
+      const change = {title: title.value, positions: +all.value, hired: +hired.value}
+      await api("jobs/" + job.id, "PUT", {title: job.title, criteria: job.criteria, off: job.off, ...change}); await load()
+      job.hired === job.positions ? archive() : close()
+    },
+      h("button.btn.away", {onclick: guard(async () => { const j = await api(`jobs/${job.id}/copy`, "POST"); open = only = versus = null; close(); await load(j.id) })}, "Copy job"),
+      job.hired === job.positions && h("button.btn", {onclick: archive}, "Move to archive")))
 }
-const sure = (title, text, act) => box(h("h2", {}, title), h("p", {}, text), foot("Delete", async () => { await act(); close(); document.body.classList.remove("reading"); await load() }))
+const ask4 = (title, text, label, act) => box(h("h2", {}, title), h("p", {}, text), foot(label, async () => { await act(); close(); document.body.classList.remove("reading"); await load() }))
+const sure = (title, text, act) => ask4(title, text, "Delete", act)
+const archive = () => ask4(`All positions are filled. Move “${job.title}” to the archive?`, "The results stay, and HR can open the job again. Management no longer sees its shortlist.", "Move to archive", async () => { await fill(true); board = true })
+const fill = filled => api(`jobs/${job.id}/filled`, "POST", {filled})
+
+// ---------- accounts ----------
+function myAccount() {
+  box(h("h2", {}, S.me.name), h("p", {}, `${S.me.email} · ${ROLE[S.me.role]}`),
+    h("div.foot", {style: "justify-content:start"}, S.me.role === "admin" && h("button.btn", {onclick: guard(everyone)}, "People who can sign in"),
+      h("button.btn", {onclick: () => ownPassword(false)}, "Change password"),
+      h("button.btn.main", {onclick: guard(async () => { await api("logout", "POST"); gate(false) })}, "Sign out")))
+}
+const secret = (id, label, auto) => [h("label.f", {htmlFor: id}, label), h("input", {id, type: "password", autocomplete: auto, className: "pw"})]
+function ownPassword(first) {
+  box(h("h2", {}, first ? "Choose your own password" : "Change password"), first && h("p", {}, "The password that you received works only one time."),
+    secret("po", "Old password", "current-password"), secret("pn", "New password, 10 characters or more", "new-password"),
+    foot("Save", async () => { await api("password", "POST", {old: $("po").value, new: $("pn").value}); close(); await load(); if (job) tell("Your password is changed.") }))
+}
+async function everyone() {
+  const list = await api("users"), field = (id, label, type = "text") => [h("label.f", {htmlFor: id}, label), h("input", {id, type, autocomplete: "off", className: "pw"})]
+  box(h("h2", {}, "People who can sign in"),
+    list.map(u => h("div.who-row", {}, h("b", {}, u.name), h("div", {}, u.id !== S.me.id && [h("button.link", {onclick: () => newSecret(u)}, "New password"), " ",
+      h("button.link", {onclick: () => sure(`Remove ${u.name}?`, "This also deletes this person's private resumes and results. The shared jobs stay.", () => api("users/" + u.id, "DELETE"))}, "Remove")]),
+      h("span", {}, `${u.email} · ${ROLE[u.role]}${u.temporary ? " · must choose a password" : ""}`))),
+    h("h2", {style: "margin-top:26px"}, "Add a person"), field("un", "Name"), field("ue", "Email address", "email"),
+    h("label.f", {htmlFor: "ur"}, "This person"), h("select", {id: "ur"}, ["hr", "viewer", "admin"].map(r => h("option", {value: r}, ROLE[r]))),
+    field("up", "First password, 10 characters or more. The person must change it."),
+    foot("Add person", async () => { await api("users", "POST", {name: $("un").value, email: $("ue").value, role: $("ur").value, password: $("up").value}); await everyone() }))
+}
+const newSecret = u => box(h("h2", {}, `New password for ${u.name}`), h("p", {}, "This person must change it after the next sign-in."), h("label.f", {htmlFor: "up"}, "First password, 10 characters or more"), h("input", {id: "up", type: "text", autocomplete: "off"}),
+  foot("Save", async () => { await api(`users/${u.id}/reset`, "POST", {password: $("up").value}); await everyone() }))
 
 // ---------- actions ----------
 const upload = guard(async files => {
-  if (!files.length || !job) return
+  if (!files.length || !job || looks) return
+  if (job.filled) return tell("This job is in the archive. Open it again first.")
   tell(`Reading ${files.length} file${files.length > 1 ? "s" : ""}…`)
   const f = new FormData(); for (const x of files) f.append("files", x)
   const r = await api(`jobs/${job.id}/resumes`, "POST", f)
@@ -353,7 +492,7 @@ const upload = guard(async files => {
 })
 $("files").onchange = e => { upload([...e.target.files]); e.target.value = "" }
 let drag = 0
-addEventListener("dragenter", e => { if (job && e.dataTransfer?.types.includes("Files")) { drag++; document.body.classList.add("drop") } })
+addEventListener("dragenter", e => { if (job && !looks && e.dataTransfer?.types.includes("Files")) { drag++; document.body.classList.add("drop") } })
 addEventListener("dragleave", () => { if (drag && !--drag) document.body.classList.remove("drop") })
 addEventListener("dragover", e => e.preventDefault())
 addEventListener("drop", e => { e.preventDefault(); drag = 0; document.body.classList.remove("drop"); upload([...e.dataTransfer.files]) })
@@ -369,9 +508,13 @@ $("ask").onsubmit = guard(async e => {
 })
 setInterval(async () => {  // new files in the folder
   if (!job || document.hidden || $("box").open) return
-  try { const s = await api("state"), j = s.jobs.find(j => j.id === job.id); if (j && j.count !== people.length) await load() } catch {}
+  try { const s = await api("state"), j = s.jobs.find(j => j.id === job.id); if (j?.count !== people.length) await load() } catch {}
 }, 20000)
-guard(load)()
+guard(begin)()
+if (new URLSearchParams(location.search).has("teams")) {
+  const t = h("script", {src: "/teams.js", onload: () => microsoftTeams.app.initialize().then(() => microsoftTeams.app.notifySuccess()).catch(console.error)})
+  document.head.append(t)
+}
 </script>
 </body>
 </html>
