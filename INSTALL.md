@@ -116,6 +116,8 @@ To test with a personal outlook.com account, register the app for **any organiza
 
 In Outlook, make a rule that moves the emails from the job portals to one folder, for example `Resumes`. The app then never reads other mail.
 
+The app looks into the folder every 5 minutes. To look every minute, add `HR_MAIL_EVERY=1` to `.env`. When a resume arrives, the page shows a message and a number in the browser tab. If you allow notifications, your computer tells you too, while the page is open.
+
 ### What happens with each file
 
 | The file | What the app does |

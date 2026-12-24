@@ -53,6 +53,8 @@ async function arrive() {
 async function refresh() {
   S = await api("state")
   looks = S.me.role === "viewer"
+  known = toRead(S)
+  document.title = known ? `(${known}) Resume desk` : "Resume desk"
   const mail = location.hash.match(/^#outlook-?(.*)$/)  // back from the sign-in page of Microsoft
   if (mail) { history.replaceState(null, "", "#home"); setTimeout(guard(async () => { await mailbox(); if (mail[1]) fail(new Error(decodeURIComponent(mail[1]))) })) }
   const at = location.hash.match(/^#job-(\d+)(-all)?$/), found = at && S.jobs.find(j => j.id === +at[1])
@@ -411,6 +413,7 @@ async function mailbox() {
     h("div.foot", {}, h("button.btn.pale.away", {onclick: () => ask4("Disconnect Outlook?", "I forget your mailbox. The resumes that came already stay.", "Disconnect", () => api("outlook", "DELETE"))}, "Disconnect"), end,
       list.length > 0 && h("button.btn.go", {onclick: guard(async e => {
         if (!folder.value) throw new Error("Please choose a folder.")
+        self.Notification?.requestPermission?.()  // to tell about new resumes when another window is in front
         e.target.disabled = true; e.target.textContent = "Reading…"
         try {
           if (folder.value !== b.folder) await api("outlook/folder", "PUT", {folder: folder.value})
@@ -469,9 +472,23 @@ addEventListener("keydown", e => {
   else if (p && pick && !looks) guard(decide)(p, pick)
 })
 addEventListener("popstate", guard(arrive))
-setInterval(async () => {  // new files in the folder
-  if (!S || document.hidden || $("box").open || busy || !getSelection().isCollapsed || $("say")?.value) return
-  try { const s = await api("state"), sum = x => x.jobs.map(j => `${j.id} ${j.count} ${j.listed} ${j.hired} ${j.positions}`).join(); if (sum(s) !== sum(S)) await refresh() } catch {}
+// New resumes come by email or from the folder, also when this page is behind another window.
+const toRead = s => s.jobs.reduce((n, j) => n + (j.filled ? 0 : looks ? j.listed : j.waiting), 0) + (s.loose?.length || 0)
+let known = 0
+function announce(n) {
+  const text = looks ? `${plural(n, "new person", "new people")} to meet.` : `${plural(n, "new resume")} on your desk.`
+  tell(text, "Show", guard(() => go()))
+  if (document.hidden && self.Notification?.permission === "granted") new Notification("Resume desk", {body: text}).onclick = guard(async () => { focus(); await go() })
+}
+setInterval(async () => {
+  if (!S) return
+  try {
+    const s = await api("state"), sum = x => x.jobs.map(j => `${j.id} ${j.count} ${j.listed} ${j.hired} ${j.positions}`).join() + (x.loose?.length || 0), more = toRead(s) - known
+    known = toRead(s)
+    document.title = known ? `(${known}) Resume desk` : "Resume desk"
+    if (sum(s) !== sum(S) && !$("box").open && !busy && getSelection().isCollapsed && !$("say")?.value) await refresh()
+    if (more > 0) announce(more)
+  } catch {}
 }, 20000)
 guard(begin)()
 if (new URLSearchParams(location.search).has("teams")) document.head.append(h("script", {src: "static/MicrosoftTeams.min.js", onload: () => microsoftTeams.app.initialize().then(() => microsoftTeams.app.notifySuccess()).catch(console.error)}))
