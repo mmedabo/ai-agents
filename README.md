@@ -53,9 +53,13 @@ The interface is in `app/static`: `desk.js`, `desk.css` and two typefaces with a
 
 If a job has no nice-to-haves, the other parts share the 100 points.
 
-- **Good fit:** 80 or more, all company rules met, all must-haves met.
-- **Maybe:** 60 or more, or all must-haves met or nearly met.
-- **Not a fit:** the resume shows that a company rule or a must-have is not met, or the score is below 60.
+- **Good fit:** all company rules and all must-haves are met.
+- **Maybe:** something is not clear. The app gives the questions to ask.
+- **Few matches:** none of the must-haves is clear, or the resume does not mention more than half of them. Nothing is proved against the person.
+- **Not a fit:** the resume shows that a company rule or a must-have is not met.
+
+The points only set the order inside a group. For a job without must-haves, 80 points give *Good fit* and less than 60 give *Few matches*.
+A need that a resume cannot answer, such as "willing to travel", gives a question and never changes the result.
 
 ## Settings
 

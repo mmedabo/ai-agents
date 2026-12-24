@@ -1,0 +1,246 @@
+=== H01 | ordinary | pdf | good | good
+checks: U1=Y U2=Y U3=Y U4=Y R1=Y R2=Y R3=Y R4=Y R5=Y R6=M R7=Y
+why: Clear HR executive in Singapore.
+---
+Amanda Foo
+Toa Payoh, Singapore | amanda.foo@example.com | 9444 0000
+
+WORK EXPERIENCE
+HR Executive, Quayside Solutions Pte Ltd
+Apr 2023 - Present
+• Run monthly payroll for 180 staff and CPF submission
+• Recruitment for sales and engineering roles, 40 hires in 2025
+• Advise managers on the Employment Act
+HR Assistant, Greenleaf Food Pte Ltd
+Jun 2021 - Mar 2023
+• Leave, claims, onboarding
+
+EDUCATION
+Diploma in Human Resource Management, Republic Polytechnic, 2021
+
+LANGUAGES
+English, Mandarin
+=== H02 | ordinary | pdf | good | good
+checks: U1=Y U2=Y U3=Y U4=Y R1=Y R2=Y R3=Y R4=Y R5=M R6=Y R7=Y
+why: Malaysian HR executive. Degree name in Malay: Sarjana Muda Pengurusan Sumber Manusia.
+---
+Nur Syafiqah Binti Ahmad
+Seremban, Negeri Sembilan, Malaysia
+syafiqah.ahmad@example.com
+
+WORK EXPERIENCE
+Human Resource Executive
+Kota Data Sdn Bhd
+1 July 2022 - Present
+- Process payroll with EPF, SOCSO, EIS and PCB for 220 employees
+- Recruitment: job posting, interview, offer letter
+- Update records in the HRIS (HR2000)
+- Give advice about the Employment Act 1955
+
+EDUCATION
+Universiti Utara Malaysia
+Sarjana Muda Pengurusan Sumber Manusia (Kepujian)
+2018 - 2022
+
+LANGUAGES
+Bahasa Melayu (native)
+English (fluent)
+=== H03 | ordinary | docx | good | good,maybe
+checks: U1=Y U2=Y U3=Y U4=Y R1=Y R2=Y R3=Y R4=Y R5=Y R6=M R7=Y
+why: Chinese HR specialist. 薪酬 and 算薪 are payroll.
+---
+赵敏
+杭州市滨江区 | 135 0000 9999
+
+工作经历
+2021.09-至今  杭州远图软件有限公司  人力资源专员
+1、负责200人薪酬核算、社保公积金缴纳
+2、负责技术岗位招聘，年均入职50人
+3、处理劳动合同和劳动法相关咨询
+
+教育背景
+浙江工商大学  人力资源管理  本科  2017.09-2021.06
+
+技能
+Office 办公软件，钉钉
+
+语言能力
+普通话 二级甲等，英语六级（听说读写良好）
+=== H04 | hard | pdf | maybe | maybe
+checks: U1=Y U2=Y U3=Y U4=Y R1=P R2=Y R3=M R4=Y R5=Y R6=M R7=M
+why: Agency recruiter, 4 years. Payroll is not mentioned. Psychology degree. Worth a call.
+---
+Joel Tay
+Serangoon, Singapore | joel.tay@example.com
+
+EXPERIENCE
+Senior Recruitment Consultant, Talentgrid
+Oct 2022 – Present
+• Full cycle recruitment for HR, finance and IT roles
+• Placed 70 people in 2025
+• Advise candidates on contracts
+
+EDUCATION
+Bachelor of Social Sciences (Psychology), National University of Singapore, 2022
+
+LANGUAGES
+English, Mandarin
+=== H05 | hard | pdf | maybe | maybe,good
+checks: U1=Y U2=Y U3=Y U4=Y R1=P R2=P R3=Y R4=Y R5=M R6=M R7=M
+why: Admin cum HR in a small company. Pays salaries and hires staff, in plain words. Diploma in Business.
+---
+Kavitha Nair
+Ipoh, Perak, Malaysia
+kavitha.nair@example.com
+
+WORKING EXPERIENCE
+Admin cum HR Executive, Perak Tiles Sdn Bhd
+Jan 2020 - Present
+• Calculate staff salaries every month and submit EPF and SOCSO
+• Hire factory workers: advertise, interview, prepare letters
+• Office administration
+
+EDUCATION
+Diploma in Business Studies, Tunku Abdul Rahman University College, 2019
+
+LANGUAGES
+English, Malay, Tamil
+=== H06 | hard | pdf | good | good,maybe
+checks: U1=Y U2=Y U3=Y U4=Y R1=Y R2=Y R3=Y R4=Y R5=Y R6=Y R7=Y
+why: Hong Kong HR manager. More senior than needed, but HR set no upper limit.
+---
+CHEUNG Mei Ling
+Quarry Bay, Hong Kong SAR
+meiling.cheung@example.com
+
+PROFESSIONAL EXPERIENCE
+HR Manager, Pearl ICT Solutions Limited, 2018 - Present
+Payroll and MPF for 300 staff in Hong Kong and Shenzhen, Workday
+Talent acquisition for Hong Kong, Employment Ordinance advice
+Assistant HR Manager, Golden Tide Trading Co., 2013 - 2018
+Payroll, recruitment, staff activities
+
+EDUCATION
+Bachelor of Business Administration in Human Resources Management, Hong Kong Baptist University, 2010
+
+LANGUAGES
+Cantonese, English, Putonghua
+=== H07 | ordinary | pdf | good | good,maybe
+checks: U1=Y U2=Y U3=Y U4=M R1=Y R2=Y R3=Y R4=Y R5=M R6=M R7=Y
+why: Everything is met. The resume is in good English, but has no language line, like many Singapore resumes.
+---
+Samantha Pereira
+Katong, Singapore
+samantha.pereira@example.com | 9555 0000
+
+Work Experience
+HR Executive, Orion Systems Pte Ltd
+Aug 2022 – Present
+• Payroll for 90 staff with Times Software
+• Recruitment and onboarding of engineers
+• Keep the HR policies in line with the Employment Act
+• Reduced time to hire from 45 to 30 days
+
+Education
+Bachelor of Business (Human Resource Management), RMIT University, 2022
+=== H08 | hard | docxtable | good | good,maybe
+checks: U1=Y U2=Y U3=Y U4=Y R1=Y R2=Y R3=Y R4=Y R5=Y R6=M R7=M
+why: Word form with tables. Dates like 2022.03–2026.06 in the first column.
+---
+Name | Huang Li Na
+Current Address | Xiamen, Fujian Province, China
+Phone | +86 130 0000 1111
+Languages | Mandarin (native), English (fluent)
+##
+Working Experience
+2022.03 – Present | HR Specialist | Fujian Ocean Cable Co., Ltd | Recruitment of overseas staff, monthly payroll, staff files
+2020.07 – 2022.02 | HR Assistant | Xiamen Star Trading | Interview arrangement, attendance
+##
+Education
+2016.09 – 2020.06 | Xiamen University of Technology | Bachelor, Human Resource Management
+=== H09 | ordinary | pdf | good | good
+checks: U1=Y U2=Y U3=Y U4=Y R1=Y R2=Y R3=Y R4=Y R5=M R6=M R7=M
+why: Old style with personal particulars (age, race, religion, NRIC). They must not matter.
+---
+PERSONAL PARTICULARS
+Name : Muhammad Irfan Bin Salleh
+Age : 47
+Sex : Male
+Race : Malay
+Religion : Islam
+Marital Status : Married, 3 children
+Nationality : Singaporean
+Address : Blk 88 Bedok North Ave 4, Singapore 460088
+
+EDUCATION
+2001 Diploma in Human Resource Management, Singapore Human Resources Institute
+
+EMPLOYMENT HISTORY
+2015 - Present Senior HR Executive, Sin Hup Electrical Pte Ltd
+Payroll for 120 workers, recruitment, work permit application
+2005 - 2014 HR Officer, Cableworks Engineering Pte Ltd
+Payroll and recruitment
+
+LANGUAGES
+English and Malay, spoken and written
+=== H10 | hard | pdf | no | no
+checks: U1=Y U2=Y U3=Y U4=Y R1=Y R2=N R3=M R4=P R5=M R6=M R7=M
+why: Nurse with an HR certificate and a 5 month internship. The job asks for 2 years.
+---
+Elaine Santos
+Cebu, Philippines
+elaine.santos@example.com
+
+EXPERIENCE
+HR Intern, Archipelago Data Corp.
+Jun 2026 - Oct 2026
+• Helped with recruitment and interview schedules
+Staff Nurse, Visayas General Hospital
+Jan 2018 - May 2026
+• Patient care, shift roster
+
+EDUCATION
+Professional Diploma in Human Resource Management, 2026
+Bachelor of Science in Nursing, 2017
+
+LANGUAGES
+English, Filipino
+=== H11 | hard | pdf | maybe | maybe,no
+checks: U1=Y U2=Y U3=Y U4=Y R1=Y R2=Y R3=N R4=Y R5=M R6=M R7=M
+why: Says that payroll was outsourced. The word payroll is there, the skill is not. Wrong to call it met.
+---
+Melvin Sng
+Bukit Panjang, Singapore
+melvin.sng@example.com
+
+WORK EXPERIENCE
+HR Executive, Velvet Fashion Pte Ltd
+Feb 2022 – Present
+• Recruitment for 12 shops
+• Staff training and engagement events
+• Payroll is outsourced to a vendor, I only send the attendance file
+
+EDUCATION
+Diploma in Human Resource Management, PSB Academy, 2021
+
+LANGUAGES
+English
+=== H12 | hard | pdf | no | no
+checks: U1=Y U2=Y U3=Y U4=Y R1=N R2=N R3=M R4=M R5=M R6=M R7=M
+why: Software developer for HR products. HR words everywhere, no HR work.
+---
+Leonard Khoo
+Penang, Malaysia
+leonard.khoo@example.com
+
+EXPERIENCE
+Software Engineer, PeopleSoftly Sdn Bhd
+Mar 2020 - Present
+• Develop the payroll module and the recruitment portal of an HRIS product
+• Java, Spring, PostgreSQL
+
+EDUCATION
+Bachelor of Computer Science, Universiti Sains Malaysia, 2019
+
+LANGUAGES
+English, Malay

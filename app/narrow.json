@@ -1,0 +1,15 @@
+{
+  "IP/MPLS": ["MPLS", "IP MPLS"],
+  "BGP": [],
+  "OSPF": [],
+  "B2B sales": ["enterprise sales", "corporate sales", "business customers", "enterprise customers", "corporate clients", "enterprise clients", "B2B", "solution sales", "运营商", "企业客户", "政企", "大客户"],
+  "Month-end closing": ["month-end close", "month end closing", "monthly closing", "month end close", "monthly close", "full set of accounts", "月末结账", "月结"],
+  "GST": ["SST", "VAT", "增值税"],
+  "PMP": ["project management professional"],
+  "Power BI": [],
+  "Preventive maintenance": ["planned maintenance", "scheduled maintenance", "预防性维护"],
+  "Firewall": ["firewalls", "fortinet", "palo alto", "check point"],
+  "ISO 27001": [],
+  "Salesforce": [],
+  "SQL Accounting": ["AutoCount"]
+}

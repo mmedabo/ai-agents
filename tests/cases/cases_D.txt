@@ -1,0 +1,281 @@
+=== D01 | ordinary | pdf | good | good
+checks: U1=Y U2=Y U3=Y U4=Y R1=Y R2=Y R3=Y R4=Y R5=Y R6=Y
+why: Clear data centre engineer in Singapore.
+---
+Benjamin Seah
+Jurong West, Singapore
+benjamin.seah@example.com | +65 9000 2222
+
+SUMMARY
+Data centre engineer, 4 years, shift lead.
+
+EXPERIENCE
+Data Centre Engineer, Northgate Colocation Pte Ltd, Apr 2023 – Present
+• Daily operations of a Tier III data centre with 900 racks, 12-hour shift
+• Structured cabling for customers: fibre and Cat6A
+• Troubleshoot server hardware: replace disks, memory, power supplies on Dell and HPE
+• Preventive maintenance of CRAC units and PDUs with vendors
+Data Centre Technician, Northgate Colocation Pte Ltd, May 2022 – Mar 2023
+• Rack and stack, remote hands, access control
+
+EDUCATION
+Diploma in Computer Engineering, Singapore Polytechnic, 2020
+
+SKILLS
+Linux (RHEL), DCIM, CCNA, CDCP
+
+LANGUAGES
+English, Mandarin
+=== D02 | ordinary | pdf | good | good,maybe
+checks: U1=Y U2=Y U3=Y U4=Y R1=Y R2=Y R3=Y R4=M R5=Y R6=Y
+why: Johor technician with a Malay diploma name. Says "network cabling" and "server troubleshooting".
+---
+Muhammad Hafiz bin Zulkifli
+Johor Bahru, Johor
+Tel: 011-1000 2000   mhafiz@example.com
+
+PENGALAMAN KERJA / WORK EXPERIENCE
+Data Center Technician
+Sedenak Hosting Sdn Bhd, Kulai
+June 2023 - Present
+- Install servers and network cabling (fibre, Cat6) in customer racks
+- Server troubleshooting: change faulty RAM, HDD and PSU, update firmware
+- Do weekly preventive maintenance checklist for UPS and genset
+
+IT Assistant
+SMK Taman Universiti
+Jan 2022 - May 2023
+- Support teachers with PCs and printers
+
+EDUCATION
+Politeknik Ibrahim Sultan, Diploma Teknologi Maklumat, 2021
+SPM, 2018
+
+SKILLS
+Linux basic, Windows Server, Microsoft Office
+
+LANGUAGES
+Bahasa Melayu - native
+English - good, spoken and written
+=== D03 | ordinary | docx | good | good,maybe
+checks: U1=Y U2=Y U3=Y U4=Y R1=Y R2=Y R3=Y R4=M R5=Y R6=Y
+why: Chinese data centre engineer. Uses 机房 and IDC, the normal words for data centre in China.
+---
+刘洋
+男 | 1995年生 | 现居广州天河
+电话：139 0000 5678
+
+个人简介
+五年IDC机房运维经验，熟悉Linux和服务器硬件。
+
+工作经历
+2021年8月-至今  云港数据服务有限公司  机房运维工程师
+1. 负责IDC机房日常运维、巡检和预防性维护，管理机柜800个
+2. 服务器硬件故障处理：更换硬盘、内存、主板
+3. 综合布线：光纤和六类线布放、标签和测试
+2019年7月-2021年7月  广州捷信科技  IT运维专员
+1. 办公网络和电脑维护
+
+教育经历
+2016-2019  广东轻工职业技术学院  计算机网络技术  大专
+
+语言
+英语：读写熟练，口语良好
+=== D04 | hard | pdf | no | no,maybe
+checks: U1=Y U2=Y U3=Y U4=Y R1=M R2=M R3=M R4=M R5=M R6=Y
+why: Hospital facilities engineer. Good for UPS and cooling, but no data centre, no cabling, no servers.
+---
+Jonathan Raj
+Kuala Lumpur, Malaysia
+jon.raj@example.com, +60 16 000 3333
+
+Career Summary
+M&E facilities engineer looking to move into the data center industry.
+
+Work Experience
+Facilities Engineer, Harapan Medical Centre
+Feb 2020 – Present
+• Maintain UPS, generators, chillers and fire systems
+• Plan preventive maintenance with 9 contractors
+• Report energy use each month
+
+M&E Technician, Bukit Hotel
+Jan 2017 – Jan 2020
+• Repair electrical and air-conditioning equipment
+
+Education
+Diploma in Mechanical Engineering, Tunku Abdul Rahman University College, 2016
+
+Languages
+English, Malay, Tamil
+=== D05 | hard | pdf | good | good
+checks: U1=Y U2=Y U3=Y U4=Y R1=Y R2=Y R3=Y R4=M R5=M R6=M
+why: Does exactly this work, but says "colocation facility", "patching", "break-fix".
+---
+Gerald Ong Kah Meng
+Punggol, Singapore | gerald.ong@example.com
+
+Work Experience
+
+Colocation Site Engineer
+Equator Interconnect Pte Ltd
+September 2022 - Present
+• Run day and night operations of two colocation facilities with 1,400 cabinets
+• Fibre and copper patching, cross connects in the meet-me room
+• Break-fix on customer servers: swap DIMM, SSD, NIC, RAID cards
+• Escort vendors and keep the DCIM records correct
+
+Smart Hands Technician
+Equator Interconnect Pte Ltd
+March 2021 - August 2022
+• Racked servers and switches, traced cables, rebooted devices for remote customers
+
+Education
+Nanyang Polytechnic, Diploma in Electronics, Computer & Communications Engineering, 2020
+
+Languages
+English and Mandarin
+=== D06 | hard | docxtable | good | good
+checks: U1=Y U2=Y U3=Y U4=Y R1=Y R2=Y R3=Y R4=Y R5=Y R6=M
+why: Contractor for data centre migrations. Word table with dates in the first column.
+---
+Name | Aldrin Santos
+Address | Makati City, Philippines
+Mobile | +63 900 000 0000
+Email | aldrin.santos@example.com
+Languages | English (fluent), Tagalog (native)
+##
+WORK EXPERIENCE
+Mar 2026 - Present | Data Center Engineer (project contract), Skyharbor Cloud | Server hardware troubleshooting, structured cabling, Linux installation for a new hall
+Jun 2025 - Jan 2026 | Data Center Migration Engineer (project contract), BayTech | Moved 600 servers, tested cabling
+Aug 2024 - Apr 2025 | Data Center Engineer (project contract), Pacific Hosting | Rack and stack, cable labelling, hardware replacement
+Sep 2023 - Jun 2024 | IT Field Engineer (project contract), BayTech | Installed switches and access points
+##
+EDUCATION
+2019 - 2023 | BS Electronics Engineering, Polytechnic University of the Philippines
+##
+CERTIFICATIONS
+CCNA, CompTIA Server+
+=== D07 | hard | pdf | maybe | maybe
+checks: U1=M U2=Y U3=Y U4=M R1=Y R2=Y R3=Y R4=M R5=Y R6=M
+why: No address, only a Malaysian phone number. No language line. All skills are met. Ask two questions.
+---
+Kelvin Yap
++60 12-888 0000
+kelvin.yap@example.com
+
+Experience
+Data Centre Operations Engineer - Titiwangsa Cloud Sdn Bhd (Feb 2022 - Present)
+Handle hardware tickets for 3,000 servers (CPU, DIMM, disk, motherboard)
+Structured cabling and patch panel works
+Linux command line for health checks
+Shift handover reports
+
+Education
+BSc (Hons) Computer Science, Multimedia University, 2021
+=== D08 | hard | pdf | good | good
+checks: U1=Y U2=Y U3=Y U4=Y R1=Y R2=Y R3=Y R4=M R5=Y R6=Y
+why: Lives in Penang. All work was in Dubai and Doha. Location is where the person lives.
+---
+Suresh Pillai
+Current location: Butterworth, Penang, Malaysia (returned in Oct 2026)
+suresh.pillai@example.com
+
+Career Summary
+Data center engineer with GCC experience.
+
+Employment
+Senior Data Center Engineer, Gulf Hosting FZ-LLC, Dubai, UAE
+Mar 2021 - Sep 2026
+• Lead a shift team of 5 in a 12 MW data center
+• Structured cabling, rack and stack, preventive maintenance
+• Troubleshoot server hardware with Dell and Lenovo
+Data Center Technician, Doha Cloud WLL, Doha, Qatar
+Apr 2017 - Feb 2021
+• Server installation, Linux basic checks
+
+Education
+Bachelor of Technology (Electronics), University of Kerala, 2016
+
+Languages
+English, Tamil, Malay
+=== D09 | ordinary | pdf | good | good
+checks: U1=Y U2=Y U3=Y U4=Y R1=Y R2=Y R3=Y R4=Y R5=Y R6=M
+why: Manila engineer. "BS in Electronics Engineering" is a normal Philippine degree name.
+---
+MARIA CRISTINA DELA CRUZ
+Quezon City, Philippines
+0917 000 0000 | mcdelacruz@example.com
+
+PROFESSIONAL EXPERIENCE
+
+Data Center Engineer II
+Archipelago Data Corp.
+July 2021 - Present
+• Perform server hardware troubleshooting and parts replacement (Dell, Supermicro)
+• Lead structured cabling works for new customers
+• Write method of procedure (MOP) documents
+
+NOC Technician
+Archipelago Data Corp.
+June 2019 - June 2021
+• Monitored power, cooling and network alarms
+
+EDUCATION
+BS in Electronics Engineering
+Mapua University, 2014 - 2019
+
+LICENSES AND CERTIFICATIONS
+Licensed Electronics Engineer (PRC)
+CCNA
+
+SKILLS
+Linux, Python, DCIM, Visio
+
+LANGUAGES
+English - Fluent
+Filipino - Native
+=== D10 | ordinary | pdf | no | no
+checks: U1=Y U2=Y U3=N U4=Y R1=N R2=Y R3=M R4=M R5=M R6=M
+why: Eight months of work and Higher Nitec only.
+---
+Tan Zhi Hao
+Bukit Batok, Singapore
+zhihao.tan@example.com
+
+WORK EXPERIENCE
+Data Centre Technician, Northgate Colocation Pte Ltd
+May 2026 - Present
+- Structured cabling and labelling
+- Escort visitors
+
+Full-time National Service
+Mar 2024 - Mar 2026
+
+EDUCATION
+Higher Nitec in IT Systems & Networks, ITE College Central, 2021 - 2023
+
+LANGUAGES
+English, Chinese
+=== D11 | hard | docx | maybe | maybe
+checks: U1=Y U2=Y U3=Y U4=Y R1=Y R2=M R3=Y R4=M R5=Y R6=Y
+why: Data centre operator in Hong Kong. Cabling is only not mentioned. One question, not a rejection.
+---
+WONG Sze Man
+Tseung Kwan O, Kowloon
+9000 4444   szeman.wong@example.com
+
+EMPLOYMENT
+Data Centre Operator → Senior Data Centre Operator
+Harbourview Data Centre Limited
+May 2020 – Present
+- Monitor BMS, power and cooling, 24 x 7 roster
+- First-level server and storage hardware fault diagnosis
+- Arrange yearly preventive maintenance with contractors
+- Linux and Windows health check
+
+EDUCATION
+Higher Diploma in Information Technology, Hong Kong Institute of Vocational Education, 2020
+
+LANGUAGES
+Cantonese: native; English: good written and spoken; Mandarin: fair

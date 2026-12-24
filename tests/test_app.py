@@ -65,8 +65,8 @@ def client(tmp_path, monkeypatch):
 
 def test_every_sample_lands_in_the_expected_group(client):
     assert {n: p["tier"] for n, p in client.people().items()} == {
-        "Tan Wei Ling": "good", "Aisyah Rahman": "maybe", "李明": "maybe", "Marcus Lee": "maybe",
-        "Priya Nair": "no", "Jason Goh": "no", "Nur Hidayah": "no", "Budi Santoso": "no", "scan0001.pdf": "unread"}
+        "Tan Wei Ling": "good", "Aisyah Rahman": "good", "李明": "maybe", "Marcus Lee": "good",
+        "Priya Nair": "no", "Jason Goh": "no", "Nur Hidayah": "few", "Budi Santoso": "no", "scan0001.pdf": "unread"}
 
 
 def test_every_quote_is_really_in_the_resume(client):
@@ -150,7 +150,7 @@ def test_understand(text, kind, label):
 
 def test_one_line_job():
     got = rules.suggest("Sales Ops Executive, Singapore, 2 to 5 years, Must-Have Excel and procurement, Nice-to-Have Mandarin, Top 5")
-    assert got == {"title": "Sales Ops Executive", "criteria": [{"group": "must", "text": "2 to 5 years"}, {"group": "must", "text": "Excel"}, {"group": "must", "text": "procurement"}, {"group": "nice", "text": "Mandarin"}]}
+    assert got == {"title": "Sales Ops Executive", "criteria": [{"group": "must", "text": "2 to 5 years"}, {"group": "must", "text": "Excel"}, {"group": "must", "text": "procurement"}, {"group": "nice", "text": "Mandarin"}], "unused": []}
 
 
 def test_message_box(client):
@@ -310,7 +310,7 @@ def test_hr_decides_and_the_app_keeps_count(client):
 
 def test_marked_words_teach_a_years_requirement_too(client):
     job = client.get(f"/api/jobs/{client.job}").json()["job"]
-    assert {c["label"]: c["teach"] for c in job["criteria"]} == {"Diploma or higher": "", "2 to 5 years in Procurement or Order management": "Procurement", "Excel": "Excel", "Mandarin": "", "Telecom": "Telecom"}
+    assert {c["label"]: c["teach"] for c in job["criteria"]} == {"Diploma or higher in Business or Supply Chain": "", "2 to 5 years in Procurement or Order management": "Procurement", "Excel": "Excel", "Mandarin": "", "Telecom": "Telecom"}
     years = lambda: next(c["status"] for c in client.people()["Nur Hidayah"]["checks"] if c["kind"] == "years")
     assert years() == "missing"
     client.post("/api/words", json={"label": "Procurement", "word": "Bought office items"})
@@ -421,7 +421,7 @@ def test_a_pasted_job_description():
     got = rules.suggest(PASTED)
     groups = {g: {rules.understand(c["text"])["label"] for c in got["criteria"] if c["group"] == g} for g in ("must", "nice")}
     assert got["title"] == "Data Center Engineer"
-    assert groups == {"must": {"3+ years in Data center", "Excel", "Scheduling", "Project management", "Troubleshooting"}, "nice": {"Degree or higher", "CCNA", "Mandarin"}}
+    assert groups == {"must": {"3+ years in Data center", "Excel", "Scheduling", "Project management", "Troubleshooting"}, "nice": {"Degree or higher in Engineering", "CCNA", "Mandarin"}}
 
 
 @pytest.mark.parametrize("text,title", [
@@ -461,3 +461,47 @@ def test_a_database_without_descriptions_still_opens(client):
 def test_one_word_is_one_need():
     labels = lambda text: [rules.understand(c["text"])["label"] for c in rules.suggest("Buyer\nRequirements\n" + text)["criteria"]]
     assert labels("SAP") == ["SAP"] and labels("ERP systems") == ["ERP"]
+
+
+def test_a_deleted_resume_comes_back_by_hand_only(client):
+    marcus = client.people()["Marcus Lee"]["id"]
+    client.delete(f"/api/resumes/{marcus}")
+    assert "Marcus Lee" not in client.people()
+    with (client.cv / "Marcus Lee.pdf").open("rb") as f:
+        assert client.post(f"/api/jobs/{client.job}/resumes", files={"files": ("Marcus Lee.pdf", f)}).json()["added"] == 1
+    assert client.people()["Marcus Lee"]["decision"] is None
+
+
+def test_administrator_sees_what_management_sees(client):
+    omar, grace = person(client, "Omar", "hr"), person(client, "Grace", "viewer")
+    with (client.cv / "Marcus Lee.pdf").open("rb") as f:
+        omar.post(f"/api/jobs/{client.job}/resumes", files={"files": ("Marcus Lee.pdf", f)})
+    theirs = omar.get(f"/api/jobs/{client.job}").json()["people"][0]
+    omar.post(f"/api/resumes/{theirs['id']}/decide", json={"decision": "shortlist"})
+    seen = lambda c, view="": c.get(f"/api/jobs/{client.job}{view}").json()["people"]
+    assert [p["sender"] for p in seen(client, "?view=management")] == [p["sender"] for p in seen(grace)] == ["Omar"]
+    assert client.get(f"/api/resumes/{theirs['id']}/file").status_code == 200
+    # the same file from two HR people is one person
+    client.post(f"/api/resumes/{client.people()['Marcus Lee']['id']}/decide", json={"decision": "shortlist"})
+    assert [p["sender"] for p in seen(grace)] in (["Nina and Omar"], ["Omar and Nina"])
+    # an HR user without the administrator role gets the own page only
+    assert all("sender" not in p for p in seen(omar, "?view=management"))
+
+
+def test_people_to_call_are_counted(client):
+    client.post(f"/api/resumes/{client.people()['李明']['id']}/decide", json={"decision": "ask"})
+    assert client.get("/api/state").json()["jobs"][0]["asking"] == 1
+
+
+def test_many_pdfs_at_the_same_time(client):
+    from concurrent.futures import ThreadPoolExecutor
+    files = [client.cv / n for n in ("Marcus Lee.pdf", "Tan Wei Ling.pdf", "Jason Goh.pdf")] * 20
+    with ThreadPoolExecutor(8) as pool:
+        assert all(len(t) > 200 for t in pool.map(reader.read, files))
+
+
+def test_a_need_that_only_a_call_can_answer_changes_nothing(client):
+    base = [{"group": "must", "text": "Excel"}]
+    text = work("Buyer Jan 2020 - Present", "- Excel every day") + "\nEducation\nDiploma in Business\nLanguages\nEnglish"
+    a, b = (rules.screen(Resume(text), c, COMPANY, [], {}) for c in (base, base + [{"group": "must", "text": "Willing to travel"}]))
+    assert (a["tier"], a["score"]) == (b["tier"], b["score"]) and "travel" in b["checks"][-1]["ask"]

@@ -51,9 +51,10 @@ class Microsoft(BaseHTTPRequestHandler):
         if path == "/me/mailFolders":
             return self.answer(200, {"value": [{"id": "f-in", "displayName": "Inbox"}, {"id": "f-private", "displayName": "Private"}]})
         if path.endswith("/messages"):
-            assert query["$filter"][0].startswith("receivedDateTime ge ") and query["$orderby"] == ["receivedDateTime"]
+            assert query["$filter"][0].startswith("receivedDateTime ge ") and query["$orderby"] == ["receivedDateTime desc"]
             since, folder = query["$filter"][0].split()[2], path.split("/")[3]
             found = [m for m in self.mail if m["folder"] == folder and m["receivedDateTime"] >= since]
+            found.sort(key=lambda m: m["receivedDateTime"], reverse=True)
             skip = int(query.get("$skip", ["0"])[0])
             page = {"value": [{k: v for k, v in m.items() if k not in ("files", "folder")} for m in found[skip:skip + 2]]}
             if len(found) > skip + 2:  # small pages, to test the next link
@@ -63,7 +64,12 @@ class Microsoft(BaseHTTPRequestHandler):
         files = next(m for m in self.mail if m["id"] == parts[3])["files"]
         if len(parts) == 5:
             return self.answer(200, {"value": [{"@odata.type": "#microsoft.graph." + ("referenceAttachment" if n.startswith("link") else "fileAttachment"), "id": str(i), "name": n, "size": len(d), "isInline": n in ("logo.png", "inside.docx")} for i, (n, d) in enumerate(files)]})
-        self.answer(200, files[int(parts[5])][1])
+        if (data := files[int(parts[5])][1]) == b"REFUSED":
+            return self.answer(403, {})
+        if data == b"CUT":  # the connection ends in the middle of the file
+            self.send_response(200); self.send_header("Content-Length", "5000"); self.end_headers(); self.wfile.write(b"half")
+            return
+        self.answer(200, data)
 
 
 @pytest.fixture
@@ -124,7 +130,7 @@ def test_resumes_come_out_of_the_folder(client, microsoft, tmp_path):
     came = client.people()["Mail One"]
     assert came["origin"] == "Job Portal, “Application: Sales Operations Executive”, 2099-01-01"
     state = client.get("/api/state").json()
-    assert [f["filename"] for f in state["loose"]] == ["two.docx"] and state["outlook"] == {"ready": True, "on": True}
+    assert [f["filename"] for f in state["loose"]] == ["two.docx"] and {k: state["outlook"][k] for k in ("ready", "on", "say")} == {"ready": True, "on": True, "say": "good"}
     assert {f["filename"]: f["reason"] for f in client.get("/api/outlook").json()["skipped"]} == {
         "invoice.docx": "This does not look like a resume.", "photos.zip": "I cannot read this. It is another file type, a link, an email inside an email, or larger than 15 MB."}
     assert not any("m3" in path for kind, path in microsoft.seen if kind == "get")  # the other folder was not read
@@ -154,6 +160,25 @@ def test_files_inside_a_message_and_links(client, microsoft, tmp_path):
     assert client.post("/api/outlook/check").json() == {"came": 1, "loose": 0, "emails": 3}  # one open job: it goes there
     assert "Apple User" in client.people()
     assert [f["filename"] for f in client.get("/api/outlook").json()["skipped"]] == ["link to cv.pdf"]
+
+
+@pytest.mark.parametrize("bad", [b"REFUSED", b"CUT"])
+def test_one_bad_email_does_not_stop_the_others(client, microsoft, tmp_path, bad):
+    connect(client, microsoft)
+    send(microsoft, "good", ("a.docx", as_docx(tmp_path, resume("First Good"))))
+    send(microsoft, "bad", ("b.docx", bad))
+    send(microsoft, "good", ("c.docx", as_docx(tmp_path, resume("Second Good"))))
+    assert client.post("/api/outlook/check").json()["came"] == 2 and {"First Good", "Second Good"} <= set(client.people())
+    client.post("/api/outlook/check"), client.post("/api/outlook/check")  # after three tries HR sees it in the list
+    assert "could not open" in client.get("/api/outlook").json()["skipped"][0]["filename"]
+    assert client.get("/api/state").json()["outlook"]["say"] == "good"
+
+
+def test_a_short_job_title_does_not_match_inside_a_word(client, microsoft, tmp_path):
+    client.post("/api/jobs", data={"text": "HR, must have Payroll"})
+    connect(client, microsoft)
+    send(microsoft, "Three new applications", ("a.docx", as_docx(tmp_path, resume("Some One"))))
+    assert client.post("/api/outlook/check").json()["loose"] == 1
 
 
 def test_nothing_is_read_before_a_folder_is_chosen(client, microsoft):

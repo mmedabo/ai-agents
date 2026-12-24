@@ -1,0 +1,258 @@
+=== F01 | ordinary | pdf | good | good
+checks: U1=Y U2=Y U3=Y U4=Y R1=Y R2=Y R3=Y R4=Y R5=Y R6=Y R7=M
+why: Clear accounts executive in Singapore.
+---
+Cheryl Lim Xin Yi
+Hougang, Singapore | cheryl.lim@example.com | 9222 0000
+
+WORK EXPERIENCE
+Finance Executive
+Harbour IT Services Pte Ltd
+Mar 2023 – Present
+• Handle month-end closing and management accounts
+• Prepare quarterly GST returns
+• Post journals in SAP, check AP and AR
+• Build Excel reports with pivot tables
+Accounts Assistant
+Sin Hup Trading Pte Ltd
+Jan 2022 – Feb 2023
+• Data entry, invoices, bank reconciliation
+
+EDUCATION
+Bachelor of Accountancy, Singapore University of Social Sciences, 2021
+
+LANGUAGES
+English, Mandarin
+=== F02 | hard | pdf | good | good,maybe
+checks: U1=Y U2=Y U3=Y U4=Y R1=Y R2=Y R3=Y R4=Y R5=M R6=M R7=Y
+why: ACCA is a professional accounting qualification at degree level or higher. Very common in Malaysia and Singapore. Never a rejection for education.
+---
+Wong Mei Yee
+Subang Jaya, Selangor, Malaysia
+meiyee.wong@example.com | 012-000 5555
+
+EXPERIENCE
+Account Executive, Penta Carrier Sdn Bhd
+Aug 2023 - Present
+• Full set of accounts for 3 entities, month end closing within 5 working days
+• SST submission and support to auditors
+• Excel: VLOOKUP, SUMIFS, pivot table
+Audit Associate, Lee & Partners PLT
+Jan 2022 - Jul 2023
+• Audit of trading and manufacturing companies
+
+EDUCATION
+2019 - 2021  Association of Chartered Certified Accountants (ACCA), Sunway College - Affiliate
+2017 - 2018  Cambridge A-Level
+2016  SPM: 8A
+
+LANGUAGES
+English, Mandarin, Malay
+=== F03 | ordinary | docx | good | good,maybe
+checks: U1=Y U2=Y U3=Y U4=Y R1=Y R2=Y R3=Y R4=Y R5=M R6=M R7=M
+why: Chinese accountant. 月末结账 is month-end closing.
+---
+王芳
+居住地：成都市高新区
+联系电话：136 0000 7788
+
+工作经验
+2022.05 - 至今   成都锦程网络科技有限公司   总账会计
+· 负责月末结账、编制财务报表和纳税申报
+· 往来账核对，应收应付管理
+· 熟练使用 Excel（数据透视表、VLOOKUP）和用友 U8
+2021.07 - 2022.04   四川恒信商贸有限公司   出纳
+
+教育经历
+2017.09 - 2021.06  西南财经大学  会计学  本科
+
+证书
+初级会计职称，CPA 已通过 3 科
+
+语言能力
+英语：CET-6，良好的读写能力
+=== F04 | ordinary | pdf | good | good
+checks: U1=Y U2=Y U3=Y U4=Y R1=Y R2=Y R3=Y R4=Y R5=Y R6=M R7=M
+why: Hong Kong accounting officer, HKICPA student.
+---
+NG Tsz Ching, Kelly
+Tsuen Wan, New Territories, Hong Kong
+Mobile: 6111 0000    Email: kelly.ng@example.com
+
+WORK EXPERIENCE
+Accounting Officer, Pearl ICT Solutions Limited                         Oct 2023 – Present
+- Handle full set of accounts and month-end closing
+- Prepare consolidation schedules in Excel
+- Oracle NetSuite user
+Accounts Clerk, Golden Tide Trading Co.                                  Aug 2022 – Sep 2023
+- AP, AR and petty cash
+
+EDUCATION
+BBA (Hons) in Accountancy, The Hong Kong Polytechnic University, 2022
+
+PROFESSIONAL QUALIFICATION
+HKICPA QP – Associate Level completed
+
+SKILLS
+MS Office (Excel, Word), Chinese word processing
+
+LANGUAGES
+Cantonese, English, Mandarin
+=== F05 | hard | pdf | maybe | maybe
+checks: U1=Y U2=Y U3=Y U4=Y R1=Y R2=P R3=Y R4=Y R5=Y R6=Y R7=Y
+why: Finance manager with 15 years. Meets everything but is far above the level. Ask.
+---
+Catherine Low
+Bukit Timah, Singapore
+catherine.low@example.com
+
+CAREER SUMMARY
+Finance leader, FCCA.
+
+WORK EXPERIENCE
+Finance Manager, Orion Systems Pte Ltd, Jan 2016 - Present
+• Lead a team of 6. Month-end closing, budgeting, GST, audit
+• Moved accounting from Excel to SAP S/4HANA
+Senior Accountant, Delta Integration Pte Ltd, Jun 2011 - Dec 2015
+• Group accounting and tax
+
+EDUCATION
+BAcc, Nanyang Technological University, 2011
+FCCA (Fellow of ACCA)
+
+LANGUAGES
+English, Mandarin
+=== F06 | hard | pdf | maybe | maybe
+checks: U1=Y U2=Y U3=Y U4=Y R1=Y R2=P R3=M R4=Y R5=M R6=M R7=P
+why: Auditor who moves to a company. Knows accounting, but closing is not mentioned. A normal first interview.
+---
+Haziq Danial Bin Roslan
+Kuala Lumpur
+haziq.danial@example.com
+
+WORK EXPERIENCE
+Audit Senior, Baker & Rahman PLT
+September 2023 - Present
+• Lead audits of telecom and retail clients (MFRS)
+• Review financial statements and working papers in Excel
+
+Audit Junior, Baker & Rahman PLT
+August 2022 - August 2023
+• Vouching, stock count, confirmations
+
+EDUCATION
+Bachelor of Accounting (Hons), Universiti Teknologi MARA, 2022
+ACCA - 9 of 13 papers completed
+
+LANGUAGES
+Malay, English
+=== F07 | ordinary | pdf | no | no,maybe
+checks: U1=Y U2=Y U3=Y U4=Y R1=N R2=Y R3=M R4=Y R5=M R6=M R7=M
+why: Diploma only. HR asked for a degree. Closing not mentioned.
+---
+Pauline Sim
+Clementi, Singapore | pauline.sim@example.com
+
+WORK EXPERIENCE
+Accounts Payable Clerk, Quayside Solutions Pte Ltd
+Sep 2023 - Present
+- Process 300 supplier invoices a month
+- Excel ageing list
+
+EDUCATION
+Diploma in Accountancy, Ngee Ann Polytechnic, 2023
+
+LANGUAGES
+English, Mandarin
+=== F08 | ordinary | pdf | good | good,maybe
+checks: U1=Y U2=Y U3=Y U4=Y R1=Y R2=Y R3=Y R4=Y R5=M R6=Y R7=M
+why: "Accounts Executive", "full set of accounts", "monthly closing". The normal words in Singapore.
+---
+Shirley Ang
+Woodlands, Singapore
+shirley.ang@example.com, 9333 0000
+
+Work Experience
+Accounts Executive, Greenleaf Food Pte Ltd (Nov 2023 to Present)
+Handle full set of accounts, AR, AP and bank reconciliation
+Monthly closing and GST filing
+Liaise with auditors and tax agent
+
+Accounts Assistant, Greenleaf Food Pte Ltd (Jul 2022 to Oct 2023)
+Invoicing and filing
+
+Education
+Bachelor of Commerce (Accounting and Finance), Murdoch University (Kaplan Singapore), 2022
+
+Skills
+Xero, QuickBooks, MS Office (Word, Excel, PowerPoint)
+
+Languages
+English & Chinese (written and spoken)
+=== F09 | hard | pdf | good | good,maybe
+checks: U1=Y U2=Y U3=Y U4=Y R1=Y R2=Y R3=Y R4=Y R5=Y R6=Y R7=M
+why: Career break of 3 years for children. Work before it meets everything. The gap may only be a note.
+---
+Nadia Binte Hassan
+Pasir Ris, Singapore
+nadia.hassan@example.com
+
+Professional Experience
+Career break – full-time care of my children
+Oct 2023 – Present
+
+Finance Executive, Lioncity Fibre Pte Ltd
+Feb 2020 – Sep 2023
+• Accounting for two entities, month-end closing, GST
+• Oracle Fusion, Excel
+
+Education
+Bachelor of Science in Applied Accounting, Oxford Brookes University, 2019
+
+Languages
+English, Malay
+=== F10 | hard | pdf | good | good,maybe
+checks: U1=Y U2=Y U3=Y U4=Y R1=Y R2=Y R3=Y R4=Y R5=Y R6=M R7=M
+why: Temp jobs with short date styles: "Jan – Jun 2025", "2023 – 24".
+---
+Ivan Chong
+Klang, Selangor
+ivan.chong@example.com
+
+EMPLOYMENT
+Finance Executive (contract), Axis Broadband
+Aug 2025 – now
+Accounting and month-end closing in SAP, Excel reports
+Accountant (temp), Kiosk Tech Sdn Bhd
+Jan – Jun 2025
+Accounting, year-end audit schedules
+Accountant (temp), Seri Maju Communications
+2023 – 24
+Accounting and bank reconciliation
+
+EDUCATION
+Degree in Finance, Universiti Tunku Abdul Rahman, 2022
+
+LANGUAGES
+English, Mandarin, Malay
+=== F11 | hard | pdf | good | good
+checks: U1=Y U2=Y U3=Y U4=Y R1=Y R2=Y R3=Y R4=Y R5=Y R6=Y R7=M
+why: Indian degree (B.Com), lives and works in Singapore. The foreign school must not change the result.
+---
+Divya Ramesh
+#11-22 Bishan Street 22, Singapore 570000
+divya.ramesh@example.com
+
+EXPERIENCE
+Accountant, Coastal Trading Pte Ltd, Singapore — Jun 2023 to date
+Month-end closing, GST F5 return, fixed assets
+Tally and SAP Business One, advanced Excel
+Accounts Officer, Madras Exports, Chennai — Jul 2021 to May 2023
+Accounting, invoicing, payroll entries
+
+EDUCATION
+B.Com (Accounting & Finance), University of Madras, 2021
+CA Intermediate (ICAI)
+
+LANGUAGES
+English, Tamil

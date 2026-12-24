@@ -111,7 +111,7 @@ def handle(method, path, body="", text="", files=(), positions=1, title=""):
             elif isinstance(p.annotation, type) and issubclass(p.annotation, BaseModel):
                 values[name] = p.annotation(**json.loads(body))
             else:
-                values[name] = {"text": text, "file": uploads[0] if uploads else None, "files": uploads, "request": REQUEST, "positions": positions, "title": title}[name]
+                values[name] = {"text": text, "file": uploads[0] if uploads else None, "files": uploads, "request": REQUEST, "positions": positions, "title": title, "view": ""}[name]
         try:
             out = function(**values)
         except HTTPException as e:

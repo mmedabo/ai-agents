@@ -1,5 +1,6 @@
 """Turn a resume file into plain text."""
 import re
+import threading
 import unicodedata
 from pathlib import Path
 
@@ -10,6 +11,7 @@ from docx.table import Table
 
 READABLE = {".pdf", ".docx", ".txt"}
 MAX_PAGES = 30
+_one_at_a_time = threading.Lock()  # PDFium stops the whole program when two threads use it together
 
 
 def clean(text: str) -> str:
@@ -66,12 +68,13 @@ def _columns(page) -> str | None:
 
 
 def _pdf(path: Path) -> str:
-    pdf = pypdfium2.PdfDocument(str(path))
-    try:
-        pages = [pdf[i].get_textpage() for i in range(min(len(pdf), MAX_PAGES))]
-        return "\n".join(_columns(p) or p.get_text_range() for p in pages)
-    finally:
-        pdf.close()
+    with _one_at_a_time:
+        pdf = pypdfium2.PdfDocument(str(path))
+        try:
+            pages = [pdf[i].get_textpage() for i in range(min(len(pdf), MAX_PAGES))]
+            return "\n".join(_columns(p) or p.get_text_range() for p in pages)
+        finally:
+            pdf.close()
 
 
 def read(path: Path) -> str:

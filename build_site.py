@@ -27,7 +27,7 @@ def swap(html: str, old: str, new: str) -> str:
 def build() -> None:
     shutil.rmtree(OUT, ignore_errors=True)
     OUT.mkdir()
-    files = [{"path": f"app/{f.name}", "text": f.read_text("utf-8")} for f in sorted((ROOT / "app").iterdir()) if f.suffix in (".py", ".json")]
+    files = [{"path": f"app/{f.name}", "text": f.read_text("utf-8")} for f in sorted((ROOT / "app").iterdir()) if f.suffix in (".py", ".json") or f.name == "chinese.txt"]
     files.append({"path": "bridge.py", "text": (ROOT / "site" / "bridge.py").read_text("utf-8")})
     licences = []
     for name, package in LIBRARIES.items():

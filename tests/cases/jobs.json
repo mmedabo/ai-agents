@@ -1,0 +1,7 @@
+{
+ "N": {"title": "Network / Optical Engineer", "must": ["3+ years in network engineering", "DWDM or OTN", "CCNA or CCNP"], "nice": ["IP/MPLS", "Mandarin", "Project management"]},
+ "D": {"title": "Data Center Engineer", "must": ["2+ years in data center operations", "Structured cabling", "Server hardware troubleshooting"], "nice": ["CCNA", "Linux", "Preventive maintenance"]},
+ "S": {"title": "Sales Account Manager", "must": ["5+ years in B2B sales", "Key account management", "Telecom or IT industry experience"], "nice": ["Mandarin", "CRM", "Tender / RFP"]},
+ "F": {"title": "Finance Executive", "must": ["Degree in Accounting or Finance", "2 to 5 years in accounting", "Month-end closing", "Excel"], "nice": ["SAP or Oracle", "GST", "ACCA"]},
+ "H": {"title": "HR Executive", "must": ["Diploma or Degree in Human Resource", "2+ years of HR experience", "Payroll", "Recruitment"], "nice": ["Mandarin", "HRIS", "Employment Act"]}
+}

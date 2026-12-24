@@ -1,0 +1,300 @@
+=== S01 | ordinary | pdf | good | good
+checks: U1=Y U2=Y U3=Y U4=Y R1=Y R2=Y R3=Y R4=Y R5=Y R6=Y
+why: Eight years of B2B telecom sales in Singapore with key accounts.
+---
+Rachel Koh Hui Min
+Singapore 
+rachel.koh@example.com | +65 9111 0000
+
+PROFESSIONAL SUMMARY
+Account manager for enterprise telecom customers. Exceeded quota in 5 of 6 years.
+
+WORK EXPERIENCE
+Senior Account Manager, Straitline Networks Pte Ltd
+Jan 2021 - Present
+• Manage 25 key accounts in banking and logistics, S$6.5M annual revenue
+• B2B sales of leased lines, SD-WAN and data centre connectivity
+• Lead RFP responses with presales
+Account Executive, Bluepeak Telecom Pte Ltd
+Jul 2017 - Dec 2020
+• New business sales to SME customers, 110% of target
+• Kept the pipeline in Salesforce
+
+EDUCATION
+Bachelor of Business Administration, National University of Singapore, 2017
+
+LANGUAGES
+English and Mandarin, fluent
+=== S02 | ordinary | pdf | good | good
+checks: U1=Y U2=Y U3=Y U4=Y R1=Y R2=Y R3=Y R4=Y R5=M R6=Y
+why: Hong Kong corporate sales in ICT.
+---
+LAU Wing Yan, Vivian
+Kwun Tong, Kowloon, Hong Kong
+(852) 6000 0000 | vivian.lau@example.com
+
+WORK EXPERIENCE
+
+Account Manager, Corporate Sales
+Pearl ICT Solutions Limited                                             Sep 2020 – Present
+•  Serve 40 corporate clients in property and retail with IT and network solutions
+•  Achieved HK$38M sales in 2025 (118% of target)
+•  Prepare tenders for government departments
+
+Sales Executive, Business Solutions
+Victoria Telecom Limited                                                    Jul 2017 – Aug 2020
+•  Sold fixed line, broadband and cloud to business customers
+
+EDUCATION
+City University of Hong Kong – BBA (Hons) Marketing, 2017
+
+LANGUAGES
+Cantonese (native), English (fluent), Mandarin (fluent)
+=== S03 | ordinary | docx | good | good,maybe
+checks: U1=Y U2=Y U3=Y U4=Y R1=Y R2=Y R3=Y R4=Y R5=Y R6=Y
+why: Chinese key account manager for telecom operators.
+---
+陈静
+上海市浦东新区 | 137 0000 2468 | chenjing@example.com
+
+工作经历
+2020年4月 – 至今  东辰通信设备有限公司  大客户经理
+- 负责运营商大客户（三大运营商省公司）销售，年销售额 4500 万元
+- 组织投标 20 余次，中标率 45%
+- 使用 CRM 系统管理客户和商机
+2017年7月 – 2020年3月  上海云联科技有限公司  销售经理
+- 面向企业客户销售云和网络产品
+
+教育背景
+上海大学  市场营销  本科  2013 – 2017
+
+语言
+英语 CET-6，可作为工作语言；普通话母语
+=== S04 | hard | pdf | no | no
+checks: U1=Y U2=Y U3=Y U4=Y R1=N R2=M R3=M R4=Y R5=M R6=M
+why: Shop sales. No business customers. The must-have says B2B.
+---
+Jasmine Lee
+Ang Mo Kio, Singapore | jasmine.lee@example.com
+
+WORK EXPERIENCE
+Sales Associate, Velvet Fashion, ION Orchard
+Feb 2020 - Present
+• Serve walk-in customers and reach the monthly sales target
+• Open and close the cashier
+
+Retail Sales Assistant, Beauty Corner
+Mar 2017 - Jan 2020
+• Sold cosmetics, stock count, window display
+
+EDUCATION
+Diploma in Retail Management, Temasek Polytechnic, 2016
+
+LANGUAGES
+English, Mandarin
+=== S05 | hard | pdf | good | good,maybe
+checks: U1=Y U2=Y U3=Y U4=Y R1=Y R2=Y R3=Y R4=M R5=M R6=Y
+why: Senior business development director. "Enterprise and government customers" is B2B. "Strategic accounts" are key accounts.
+---
+Azman Bin Yusof
+Shah Alam, Selangor, Malaysia
+azman.yusof@example.com
+
+Executive Profile
+Commercial leader in the ICT sector.
+
+Career History
+2019 – Present   Director, Business Development, Meridian Carrier Services
+Grew revenue from enterprise and government customers from RM 20M to RM 55M
+Own the ten strategic accounts
+Led bids for federal projects (RFP, RFQ)
+2011 – 2018   Regional Sales Manager, Axis Broadband
+Built the partner programme and a team of 8
+
+Education
+BBA, Universiti Utara Malaysia, 2008
+
+Languages
+English, Malay
+=== S06 | hard | pdf | maybe | maybe
+checks: U1=Y U2=Y U3=Y U4=Y R1=Y R2=Y R3=Y R4=Y R5=Y R6=M
+why: Meets all needs but had 6 permanent jobs, each under one year. A good HR person asks why.
+---
+Desmond Chua
+Singapore | desmond.chua@example.com | 8111 0000
+
+EXPERIENCE
+Account Manager, Pixelnet IT Solutions, Feb 2026 – Present
+B2B sales of cloud and security, HubSpot
+Key Account Manager, Harbour IT Services, Mar 2025 – Jan 2026
+B2B sales to 12 key accounts
+Account Manager, Quayside Solutions, May 2024 – Feb 2025
+B2B sales of network equipment
+Account Manager, Orion Systems, Jun 2023 – Apr 2024
+B2B sales, managed services
+Business Development Manager, Talentgrid IT, Jul 2022 – May 2023
+B2B sales of IT outsourcing
+Account Manager, Delta Integration, Aug 2021 – Jun 2022
+B2B sales of servers and storage
+Sales Executive, Office World, Jan 2019 – Jul 2021
+B2B sales of printers
+
+EDUCATION
+Diploma in Business, Ngee Ann Polytechnic, 2018
+
+LANGUAGES
+English, Mandarin
+=== S07 | hard | pdf | maybe | maybe,no
+checks: U1=Y U2=Y U3=Y U4=Y R1=P R2=M R3=Y R4=M R5=M R6=Y
+why: Presales engineer who wants sales. Close to customers, but no quota and no accounts.
+---
+Farah Nadia Binti Ismail
+Petaling Jaya, Malaysia
+farah.nadia@example.com
+
+Summary
+Presales engineer who wants to move into account management.
+
+Experience
+Presales Engineer, Kota Data Sdn Bhd
+Apr 2019 – Present
+• Present network and cloud solutions to enterprise customers
+• Write technical proposals and RFP answers
+• Support the sales team in customer meetings
+
+Education
+Bachelor of Information Technology, Universiti Kebangsaan Malaysia, 2018
+
+Languages
+Malay, English
+=== S08 | hard | pdf | no | no
+checks: U1=Y U2=Y U3=Y U4=Y R1=N R2=M R3=M R4=Y R5=M R6=M
+why: Insurance agent for private people. No B2B, no telecom or IT.
+---
+Alan Goh
+Sengkang, Singapore
+alan.goh@example.com
+
+Working Experience
+Financial Services Consultant, Everlife Insurance, 2018 - Present
+- Advise individuals and families on insurance and savings plans
+- Top 10 sales award in 2022
+- Won clients at roadshows
+
+Education
+BSc Economics, University of London (SIM), 2017
+
+Languages
+English, Mandarin, Hokkien
+=== S09 | hard | docx | good | good
+checks: U1=Y U2=Y U3=Y U4=Y R1=Y R2=Y R3=Y R4=Y R5=Y R6=M
+why: LinkedIn export. Very common. Sections in the order that LinkedIn uses.
+---
+Contact
+www.linkedin.com/in/example-000 (LinkedIn)
+
+Top Skills
+Salesforce.com
+Solution Selling
+Key Account Management
+
+Languages
+English (Native or Bilingual)
+Chinese (Native or Bilingual)
+
+Certifications
+Google Cloud Digital Leader
+
+Marcus Neo
+Key Account Manager at Bluepeak Telecom
+Singapore, Singapore
+
+Summary
+I help enterprise clients connect their offices across Asia.
+
+Experience
+
+Bluepeak Telecom
+5 years 11 months
+
+Key Account Manager
+February 2023 - Present (3 years 11 months)
+Singapore
+B2B sales of connectivity to banks and media companies.
+
+Account Manager
+February 2021 - January 2023 (2 years)
+Singapore
+B2B sales, enterprise segment.
+
+Pixelnet IT Solutions
+Sales Executive
+June 2018 - January 2021 (2 years 8 months)
+Sold hardware and software to SMEs.
+
+Education
+Singapore Management University
+Bachelor of Business Management, Marketing · (2014 - 2018)
+=== S10 | hard | pdf | maybe | maybe
+checks: U1=Y U2=Y U3=Y U4=Y R1=P R2=Y R3=Y R4=M R5=M R6=M
+why: No dates. The resume states 12 years. Ask for dates.
+---
+Hendra Wijaya
+Jakarta, Indonesia
+hendra.w@example.com
+
+Profile
+Over 12 years' experience in B2B sales for telecommunication companies in Indonesia.
+
+Work Experience
+Key Account Manager - Nusantara Fiber
+Handled 15 key accounts, oil and gas and banking
+Sales Manager - Jaya Data
+Led 4 sales people
+
+Education
+Sarjana Ekonomi, Universitas Indonesia
+
+Languages
+Bahasa Indonesia, English (fluent)
+=== S11 | hard | pdf | no | no
+checks: U1=Y U2=Y U3=Y U4=Y R1=M R2=M R3=Y R4=M R5=M R6=Y
+why: A buyer, not a seller. The words "account managers" and "sales" are about the other side of the table.
+---
+Grace Tan
+Bedok, Singapore | grace.tan@example.com
+
+WORK EXPERIENCE
+Procurement Manager, Straitline Networks Pte Ltd
+Mar 2018 - Present
+• Negotiate prices with the key account managers of 30 telecom vendors
+• Check sales contracts and after-sales terms before signature
+• Run RFQ and tender process
+
+EDUCATION
+Bachelor of Business, RMIT University (SIM), 2014
+
+LANGUAGES
+English
+=== S12 | hard | pdf | maybe | maybe,no
+checks: U1=P U2=Y U3=Y U4=Y R1=Y R2=Y R3=Y R4=Y R5=Y R6=M
+why: Lives in London now, moves home to Singapore in February 2027. A fair HR person calls. The company rule is about where the person lives, so "no" is possible too.
+---
+Clarissa Wee
+London, United Kingdom. Relocating back to Singapore in February 2027.
+clarissa.wee@example.com
+
+EXPERIENCE
+Enterprise Account Manager, Thames Cloud Ltd, London
+Apr 2020 – Present
+• B2B sales of cloud and network services, 20 key accounts, GBP 4M per year
+• Salesforce champion of the team
+Account Manager, Bluepeak Telecom, Singapore
+Jul 2016 – Mar 2020
+• B2B sales to SMEs
+
+EDUCATION
+BSc Business, Singapore Management University, 2016
+
+LANGUAGES
+English, Mandarin

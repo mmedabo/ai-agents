@@ -5,6 +5,7 @@ It reads one folder. It never sends, changes or deletes mail.
 """
 import base64
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -21,12 +22,13 @@ TENANT = os.environ.get("HR_MS_TENANT", "")
 LOGIN, GRAPH = "https://login.microsoftonline.com", "https://graph.microsoft.com/v1.0"
 FILES = {".pdf", ".docx", ".doc"}
 MOST = 200  # new messages in one check; the next check continues
-BACK = 60  # days: how old a message can be when a person moves it to the folder
+BACK = 60  # days
+TRIES = 3  # then a message that cannot be opened is listed, and the reading goes on
 
 # The token is useless without HR_MS_SECRET, and that is not in the database.
 TABLES = """
     CREATE TABLE IF NOT EXISTS outlook(user INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, address TEXT, shared TEXT, token TEXT,
-        folder TEXT, folder_name TEXT, begin TEXT, checked TEXT, problem TEXT);
+        folder TEXT, folder_name TEXT, begin TEXT, checked TEXT, problem TEXT, note TEXT);
     CREATE TABLE IF NOT EXISTS mail_seen(user INTEGER REFERENCES users(id) ON DELETE CASCADE, message TEXT, PRIMARY KEY(user, message));"""
 
 _waiting: dict[str, dict] = {}  # sign-ins that started, by state
@@ -35,11 +37,11 @@ _busy = threading.Lock()
 
 
 class Problem(Exception):
-    """The text is safe to show to the person. again: the person must connect again."""
+    """The text is safe to show to the person. again: the person must connect again. busy: Microsoft or the network, not this message."""
 
-    def __init__(self, text: str, again: bool = False):
+    def __init__(self, text: str, again: bool = False, busy: bool = False):
         super().__init__(text)
-        self.again = again
+        self.again, self.busy = again, busy
 
 
 def ready() -> bool:
@@ -61,9 +63,11 @@ def _send(url: str, token: str = "", form: dict | None = None) -> bytes:
             raise Problem("Microsoft ended the connection. Please connect Outlook again.", again=True) from None
         if e.code in (403, 404):
             raise Problem("Outlook does not let me read this mailbox or folder. Choose another folder, or ask your IT administrator.") from None
-        raise Problem("Outlook is busy. I will try again.") from None
+        raise Problem("Outlook is busy. I will try again.", busy=e.code in (429, 503, 504)) from None
+    except http.client.HTTPException:  # the download stopped in the middle
+        raise Problem("Outlook did not send the whole file.") from None
     except OSError:
-        raise Problem("I cannot reach Outlook. I will try again.") from None
+        raise Problem("I cannot reach Outlook. I will try again.", busy=True) from None
 
 
 # ---------- sign in at Microsoft ----------
@@ -164,7 +168,7 @@ def check(con, user_id: int, keep) -> int:
                 with con:
                     con.execute("UPDATE outlook SET token = NULL WHERE user = ?", (user_id,))
         with con:
-            con.execute("UPDATE outlook SET checked = ?, problem = ? WHERE user = ?", (datetime.now().isoformat(timespec="seconds"), problem, user_id))
+            con.execute("UPDATE outlook SET checked = ?, problem = ?, note = ? WHERE user = ?", (datetime.now().isoformat(timespec="seconds"), problem, str(new), user_id))
         return new
     finally:
         _busy.release()
@@ -173,26 +177,31 @@ def check(con, user_id: int, keep) -> int:
 def _read(con, box, base: str, keep) -> int:
     token = _fresh(con, box)
     # Always look at the whole time, not only after the last message: people move older messages to the folder.
-    since = max(box["begin"], (datetime.now(timezone.utc) - timedelta(days=BACK)).strftime("%Y-%m-%dT%H:%M:%SZ"))
+    # In the Inbox the chosen start counts. In an own folder every message of the last 60 days counts: the person put it there.
+    since = (datetime.now(timezone.utc) - timedelta(days=BACK)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    if box["folder"] == "inbox":
+        since = max(box["begin"], since)
     query = urllib.parse.urlencode({  # "hasAttachments" is not used: it is false for the PDF files that Apple Mail puts inside a message
-        "$filter": f"receivedDateTime ge {since}", "$orderby": "receivedDateTime", "$top": 200,
+        "$filter": f"receivedDateTime ge {since}", "$orderby": "receivedDateTime desc", "$top": 200,  # the newest first
         "$select": "id,subject,from,receivedDateTime,bodyPreview,webLink"}, quote_via=urllib.parse.quote)
     new = 0
     for m in _list(f"{base}/mailFolders/{urllib.parse.quote(box['folder'])}/messages?{query}", token):
         if con.execute("SELECT 1 FROM mail_seen WHERE user = ? AND message = ?", (box["user"], m["id"])).fetchone():
             continue
         where = f"{base}/messages/{urllib.parse.quote(m['id'])}/attachments"
-        found = []
-        for a in _list(where + "?$select=id,name,size,isInline", token):
-            name = re.sub(r"[\x00-\x1f/\\]", "_", a.get("name") or "file")
-            readable = os.path.splitext(name)[1].lower() in FILES
-            if a.get("isInline") and not readable:  # a logo or a picture in the text
-                continue
-            wanted = readable and a.get("size", 0) <= 15 * 1024 * 1024 and a.get("@odata.type", "").endswith("fileAttachment")
-            found.append((name, _send(f"{where}/{urllib.parse.quote(a['id'])}/$value", token) if wanted else None))
         sender = (m.get("from") or {}).get("emailAddress", {})
         message = {"subject": m.get("subject") or "", "preview": m.get("bodyPreview") or "", "link": m.get("webLink") or "", "date": m["receivedDateTime"],
                    "sender": sender.get("name") or sender.get("address") or "Unknown"}
+        try:
+            found = _files(where, token)
+        except Problem as e:
+            if e.again or e.busy:
+                raise
+            key = (box["user"], m["id"])
+            _failed[key] = _failed.get(key, 0) + 1
+            if _failed[key] < TRIES:
+                continue  # go on with the next message, and try this one again at the next look
+            found = [("Attachment that I could not open", None)]
         with con:  # all files of one message, or none
             for name, data in found:
                 keep(message, name, data)
@@ -201,6 +210,21 @@ def _read(con, box, base: str, keep) -> int:
         if new == MOST:
             break
     return new
+
+
+_failed: dict[tuple, int] = {}
+
+
+def _files(where: str, token: str) -> list[tuple[str, bytes | None]]:
+    found = []
+    for a in _list(where + "?$select=id,name,size,isInline", token):
+        name = re.sub(r"[\x00-\x1f/\\]", "_", a.get("name") or "file")
+        readable = os.path.splitext(name)[1].lower() in FILES
+        if a.get("isInline") and not readable:  # a logo or a picture in the text
+            continue
+        wanted = readable and a.get("size", 0) <= 15 * 1024 * 1024 and a.get("@odata.type", "").endswith("fileAttachment")
+        found.append((name, _send(f"{where}/{urllib.parse.quote(a['id'])}/$value", token) if wanted else None))
+    return found
 
 
 # ---------- which job, and is it a resume ----------
@@ -218,7 +242,7 @@ def find_job(jobs: list[dict], *texts: str) -> int | None:
         for job in jobs:
             title = words(job["title"])
             hits = sum(w in have for w in title)
-            if title and " ".join(title) in plain:
+            if title and (f" {' '.join(title)} " in f" {plain} " or not "".join(title).isascii() and " ".join(title) in plain):
                 points.append((2, len(title), job["id"]))
             elif len(title) > 1 and hits >= 2 and hits / len(title) > .6:
                 points.append((1, 0, job["id"]))  # part of the title: enough only when no other job fits too

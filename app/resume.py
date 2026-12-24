@@ -5,6 +5,11 @@ Age, gender, race, religion, marital status, nationality and photos are never re
 import re
 from dataclasses import dataclass, field
 from datetime import date
+from pathlib import Path
+
+# Traditional to simplified Chinese, one character for one, so that each place in the text stays the same.
+_SIMPLE = str.maketrans(*(Path(__file__).parent / "chinese.txt").read_text("utf-8").split())
+simplify = lambda text: text.translate(_SIMPLE)
 
 HEADINGS = {
     "top": r"contacts?(?: me| details| info(?:rmation)?)?|personal (?:details|particulars|info(?:rmation)?|data)|联系方式|个人信息|基本信息",
@@ -21,24 +26,24 @@ _HEADING = {k: re.compile(rf"^(?:{v})\s*(?:[:：]\s*(?P<rest>.*))?$", re.I) for 
 MONTHS = {m: i % 12 + 1 for i, m in enumerate(
     "jan feb mar apr may jun jul aug sep oct nov dec".split())}
 _M = r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?"
-_D = rf"(?:{_M},?\s*['’]?(?:19|20)?\d\d|\d{{1,2}}[/.](?:19|20)\d\d|(?:19|20)\d\d[/.年-]\s?\d{{1,2}}月?|(?:19|20)\d\d年?)"
+_D = rf"(?:{_M},?\s*['’]?(?:19|20)?\d\d|\d{{1,2}}[/.](?:19|20)\d\d|(?:19|20)\d\d[/.年-]\s?\d{{1,2}}月?|(?:19|20)\d\d年?|(?:0?[1-9]|1[0-2])/\d\d(?!\d))"
 _NOW = r"(?:present|current|now|today|ongoing|to date|date|至今|现在|目前)"
 RANGE = re.compile(rf"(?<![\d/])({_D})\s*(?:-|–|—|~|to|until|till|至|到)*\s*(?:-|–|—|~|to|until|till|至|到|(?={_NOW}))\s*({_D}|{_NOW})(?![\d/])", re.I)
 
 PLACES = {
-    "Singapore": ["=SG", "新加坡"],
-    "Malaysia": ["kuala lumpur", "=KL", "selangor", "petaling jaya", "cyberjaya", "penang", "johor", "melaka", "sabah", "sarawak", "马来西亚", "吉隆坡"],
-    "Indonesia": ["jakarta", "surabaya", "bandung", "batam", "bali", "印度尼西亚"],
+    "Singapore": ["=SG", "新加坡", "ang mo kio", "bedok", "bishan", "bukit batok", "bukit merah", "bukit panjang", "bukit timah", "choa chu kang", "clementi", "geylang", "hougang", "jurong", "pasir ris", "punggol", "sembawang", "sengkang", "serangoon", "tampines", "toa payoh", "woodlands", "yishun"],
+    "Malaysia": ["kuala lumpur", "=KL", "selangor", "petaling jaya", "cyberjaya", "penang", "johor", "melaka", "sabah", "sarawak", "shah alam", "subang jaya", "klang", "kajang", "puchong", "cheras", "putrajaya", "seremban", "negeri sembilan", "ipoh", "perak", "kedah", "alor setar", "perlis", "kelantan", "kota bharu", "terengganu", "pahang", "kuantan", "malacca", "george town", "butterworth", "iskandar puteri", "kulai", "kota kinabalu", "kuching", "miri", "labuan", "=JB", "马来西亚", "吉隆坡"],
+    "Indonesia": ["jakarta", "surabaya", "bandung", "batam", "bali", "tangerang", "bekasi", "medan", "yogyakarta", "semarang", "印度尼西亚"],
     "Thailand": ["bangkok", "chiang mai", "phuket", "泰国"],
-    "Vietnam": ["viet nam", "ho chi minh", "hanoi", "da nang", "越南"],
-    "Philippines": ["manila", "quezon city", "makati", "cebu", "davao", "菲律宾"],
+    "Vietnam": ["viet nam", "ho chi minh", "hanoi", "da nang", "hai phong", "binh duong", "saigon", "越南"],
+    "Philippines": ["manila", "quezon city", "makati", "cebu", "davao", "taguig", "pasig", "laguna", "cavite", "菲律宾"],
     "Brunei": ["bandar seri begawan", "文莱"],
     "Cambodia": ["phnom penh", "柬埔寨"],
     "Laos": ["vientiane", "老挝"],
     "Myanmar": ["yangon", "mandalay", "缅甸"],
     "Timor-Leste": ["east timor", "dili"],
-    "China": ["beijing", "shanghai", "shenzhen", "guangzhou", "chengdu", "hangzhou", "nanjing", "wuhan", "suzhou", "xi'an", "tianjin", "chongqing", "中国", "北京", "上海", "深圳", "广州", "成都", "杭州", "南京", "武汉", "苏州", "西安", "天津", "重庆"],
-    "Hong Kong": ["kowloon", "=HK", "香港"],
+    "China": ["beijing", "shanghai", "shenzhen", "guangzhou", "chengdu", "hangzhou", "nanjing", "wuhan", "suzhou", "xi'an", "tianjin", "chongqing", "guangdong", "fujian", "xiamen", "jiangsu", "zhejiang", "sichuan", "shandong", "qingdao", "dongguan", "foshan", "zhuhai", "hefei", "changsha", "zhengzhou", "广东", "福建", "厦门", "江苏", "浙江", "四川", "山东", "青岛", "东莞", "佛山", "珠海", "合肥", "长沙", "郑州", "中国", "北京", "上海", "深圳", "广州", "成都", "杭州", "南京", "武汉", "苏州", "西安", "天津", "重庆"],
+    "Hong Kong": ["kowloon", "=HK", "=HKSAR", "=N.T.", "new territories", "shatin", "sha tin", "tsuen wan", "kwun tong", "tuen mun", "yuen long", "tseung kwan o", "tai po", "mong kok", "wan chai", "quarry bay", "causeway bay", "香港", "九龙", "新界"],
     "Macau": ["macao", "澳门"],
     "Taiwan": ["taipei", "kaohsiung", "taichung", "台湾", "台北"],
     "India": ["mumbai", "delhi", "bangalore", "bengaluru", "chennai", "hyderabad", "pune", "kolkata", "kerala"],
@@ -50,6 +55,7 @@ PLACES = {
     "Nigeria": ["lagos"], "Kenya": ["nairobi"], "South Africa": ["johannesburg", "cape town"], "Egypt": ["cairo"],
     "Germany": ["berlin", "munich"], "France": ["paris"], "Spain": ["madrid"], "Netherlands": ["amsterdam"], "Brazil": ["sao paulo"],
 }
+_SG_POSTCODE = re.compile(r"(?:\bS\s?\(?\s?|\bSingapore\s*\(?)\d{6}\)?")
 PHONE = {"65": "Singapore", "60": "Malaysia", "62": "Indonesia", "66": "Thailand", "84": "Vietnam", "63": "Philippines",
          "86": "China", "852": "Hong Kong", "853": "Macau", "886": "Taiwan", "91": "India", "92": "Pakistan", "880": "Bangladesh"}
 
@@ -62,6 +68,7 @@ LANGUAGES = {
 }
 LANGUAGE_CUE = re.compile(r"fluen|native|spoken|written|proficien|lingual|speak|mother tongue|languages?\b|toefl|ielts|cet-?[46]|流利|母语|精通|熟练|语言|口语|读写", re.I)
 WEAK_LEVEL = re.compile(r"\b(basic|beginner|elementary|conversational|limited|simple|learning)\b|基础|一般|入门", re.I)
+_FIRM = re.compile(r"\b(?:corp|inc|ltd|co|bhd|llc|limited)\.\s*$", re.I)  # this full stop ends a company name, not a sentence
 PRIVATE = re.compile(r"nationality|\brace\b|ethnic|citizen|religion|marital|gender|\bsex\b|date of birth|place of birth|birthplace|国籍|民族|籍贯|性别|出生", re.I)
 
 LEVELS = ["", "secondary school", "diploma", "degree", "master's degree", "PhD"]
@@ -69,8 +76,10 @@ _EDU = [
     (1, r"high school diploma|secondary school|high school|\bSPM\b|\bSTPM\b|(?-i:\b(?:GCE|[AON][- ]?Levels?))\b|\bnitec\b|高中|中专"),
     (5, r"\bph\.?\s?d\b|doctor(?:ate)? (?:of|in)|doctoral|博士"),
     (4, r"\bmaster(?:'s|s)?(?: degree)? (?:of|in)\b|\bmaster'?s degree|\bMBA\b|\bM\.?Sc\b|\bM\.?Eng\b|\bM\.?Com\b|(?-i:\bM\.A\.)|硕士"),
-    (3, r"\bbachelor|\bB\.?Sc\b|\bB\.?Eng\b|\bBBA\b|\bB\.?Com\b|\bB\.?Acc\b|(?-i:\bB\.A\.|\bBA\b)|\bLLB\b|\bdegree (?:in|of)\b|\bhonou?rs\b|university degree|学士|本科"),
-    (2, r"\bdiploma\b|\bassociate(?:'s)? degree\b|大专|专科"),
+    (3, r"\bbachelor|\bB\.?Sc\b|\bB\.?Eng\b|\bBBA\b|\bB\.?Com\b|\bB\.?Acc\b|(?-i:\bB\.A\.|\bBA\b)|\bLLB\b|\bdegree (?:in|of)\b|\bhonou?rs\b|university degree|学士|本科|学位"
+        r"|\bB\.\s?[SEA]\b\.?|\bB\.?\s?Tech\b|(?-i:\bB[ES]\b)(?= (?:in )?[A-Z(])|\bBAcc\b|\bbachelors\b|\bsarjana\b|\bijazah\b|engineer's degree"
+        r"|\bFCCA\b|\b(?:ACCA|CIMA|ICAEW|HKICPA|CPA)\b(?=.{0,60}(?:affiliate|member|fellow|graduate|qualified|completed all))"),
+    (2, r"\bdiploma\b|\bassociate(?:'s)? degree\b|大专|专科|高职"),
 ]
 _UNFINISHED = re.compile(r"expected|pursuing|in progress|incomplete|not completed?|withdr[ae]w|dropped out|ongoing|present|current|在读|肄业", re.I)
 _STOP = {
@@ -85,6 +94,7 @@ _STOP = {
 
 def term_regex(term: str) -> str:
     """'=Word' is case-sensitive. Short capitals such as GL are always case-sensitive."""
+    term = simplify(term)
     exact = term.startswith("=") or (term.isupper() and term.isascii() and len(term) <= 4)
     term = term.lstrip("=~").strip()
     if not term.isascii():
@@ -125,6 +135,8 @@ class Resume:
     lines: list[Line] = field(default_factory=list)
 
     def __post_init__(self):
+        self.shown = self.text  # as the person wrote it; self.text is for matching only
+        self.text = simplify(self.text)
         section, at = "top", 0
         for raw in self.text.split("\n"):
             plain = raw.strip(" -–—•*|:：#_=")
@@ -147,12 +159,18 @@ class Resume:
 
     @property
     def name(self) -> str:
+        name = self._name()
+        at = self.text.find(name)
+        return self.shown[at:at + len(name)] if at >= 0 else name
+
+    def _name(self) -> str:
         for line in [l.text.strip() for l in self.lines if l.text.strip()][:5]:
             line = re.sub(r"^(?:full )?name\s*[:：]\s*|^姓名\s*[:：]\s*", "", line, flags=re.I)
-            line = re.split(r"\s*[|,(（]\s*", line)[0].strip()
-            if re.search(r"[\d@:/]|resume|curriculum|\bcv\b|简历", line, re.I) or any(r.match(line) for r in _HEADING.values()):
+            line = re.sub(r"^(?:resume|cv|curriculum vitae)\s*(?:of|[-–:])\s*", "", re.split(r"\s*[|,(（]\s*", line)[0].strip(), flags=re.I)
+            plain = re.sub(r"\b(?:a/l|a/p|s/o|d/o)\b|\s@\s", " ", line, flags=re.I)  # normal parts of names in Malaysia and Singapore
+            if re.search(r"[\d@:/]|resume|curriculum|\bcv\b|简历|\bapplication\b|top skills", plain, re.I) or any(r.match(line) for r in _HEADING.values()):
                 continue
-            if re.fullmatch(r"[\u4e00-\u9fff]{2,4}", line) or (1 < len(line.split()) <= 6 and len(line) < 45):
+            if re.fullmatch(r"[\u4e00-\u9fff]{2,4}|[\u4e00-\u9fff]{2,8}[·•][\u4e00-\u9fff]{2,8}", line) or (1 < len(line.split()) <= 9 and len(line) < 60):
                 return line.title() if line.isupper() else line
         # Some layouts put the name lower on the page. The email address then helps to find it.
         if email := re.search(r"([\w.+-]+)@", self.text):
@@ -172,7 +190,7 @@ class Resume:
             scope = [l for l in self.lines if l.section in ("top", "summary")]
         found = []
         for i, line in enumerate(scope):
-            m = RANGE.search(line.text)
+            m = RANGE.search(_full_dates(line.text))
             if not m:
                 continue
             start, end = _month(m[1], False), now if re.fullmatch(_NOW, m[2], re.I) else _month(m[2], True)
@@ -181,7 +199,7 @@ class Resume:
             first = i  # the job title and employer are often on the lines above the dates
             while first and i - first < 2:
                 above = scope[first - 1].text
-                if not above or above[0] in "-•*·▪" or above.rstrip()[-1:] in ".。;；" or len(above) > 80 or RANGE.search(above) or _HEADING["experience"].match(above):
+                if not above or above[0] in "-•*·▪" or above.rstrip()[-1:] in ".。;；" and not _FIRM.search(above) or len(above) > 80 or RANGE.search(above) or _HEADING["experience"].match(above):
                     break
                 first -= 1
             found.append((first, i, start, min(end, now)))
@@ -213,17 +231,19 @@ class Resume:
         labelled, header, moves, n = [], [], False, 0
         for line in self.lines:
             n = n + 1 if line.section == "top" else 0  # only the first lines after the name, or after "Contact"
-            if PRIVATE.search(line.text) or line.section in ("references", "education"):
+            if line.section in ("references", "education"):
                 continue
             label = re.match(r"\W*(?:home |current |residential )?(?:address|location|residence|based in|lives? in|living in|现居地?|地址|所在地|居住地)", line.text, re.I)
             if not label and (line.section != "top" or n > 13 or len(line.text) > 110 or RANGE.search(line.text)):
                 continue
             for part in re.split(r"[|•·;]", line.text):
+                if PRIVATE.search(part):  # nationality or place of birth: never read as the home
+                    continue
                 if re.search(r"relocat", part, re.I):
                     moves = True
                     continue
                 for place, names in PLACES.items():
-                    if find([place, *names], part):
+                    if find([place, *names], part) or place == "Singapore" and _SG_POSTCODE.search(part):
                         (labelled if label else header).append((place, line))
         return labelled or header, moves
 
@@ -272,7 +292,18 @@ class Resume:
         return best if counts[best] > counts["English"] * 1.5 else "English"
 
 
+def _full_dates(text: str) -> str:
+    """Write short dates in full: 'Jan - Jun 2025', '2023 - 24', '01/06/2020', '1 Jan 2020'."""
+    text = re.sub(r"\b\d{1,2}/(\d{1,2}/(?:19|20)\d\d)\b", r"\1", text)
+    text = re.sub(rf"(?i)\b\d{{1,2}}(?:st|nd|rd|th)?\s+({_M}\s*(?:19|20)\d\d)", r"\1", text)
+    text = re.sub(rf"(?i)\b({_M})\s*(-|–|—|to)\s*({_M}\s*((?:19|20)\d\d))", r"\1 \4 \2 \3", text)
+    return re.sub(r"\b(20)(\d\d)\s*(?:-|–|—|/)\s*(\d\d)(?![\d./年-])",
+                  lambda m: f"{m[1]}{m[2]} - 20{m[3]}" if int(m[2]) <= int(m[3]) <= int(m[2]) + 25 and int(m[3]) > 12 else m[0], text)
+
+
 def _month(text: str, is_end: bool) -> int | None:
+    if m := re.fullmatch(r"(\d{1,2})/(\d\d)", text):
+        return (2000 if int(m[2]) < 60 else 1900) * 12 + int(m[2]) * 12 + int(m[1]) + is_end
     if m := re.match(rf"({_M}),?\s*['’]?(\d{{2,4}})", text, re.I):
         year = int(m[2]) if len(m[2]) == 4 else 2000 + int(m[2]) if int(m[2]) < 60 else 1900 + int(m[2])
         return year * 12 + MONTHS[m[1][:3].lower()] + is_end

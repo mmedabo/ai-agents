@@ -41,7 +41,7 @@ def answer(text: str, job: dict, people: list[dict], resumes: dict[int, Resume])
     if low == "1":
         low = "top 3"
     if m := re.fullmatch(r"(?:show (?:me )?)?(?:the )?top (\d+)", low):
-        top = [p for p in readable if p["tier"] != "no"][: int(m[1])]
+        top = [p for p in readable if p["tier"] in ("good", "maybe")][: int(m[1])]
         return {"reply": "Best matches: " + ", ".join(f"{p['rank']}. {p['name']}" for p in top) + "." if top else "Nobody in this list is a good or possible match yet.",
                 "show": [p["id"] for p in top]}
     if m := re.fullmatch(r"(?:compare\s+)?(.+?)\s*(?:\bvs\.?\b|\bversus\b|\band\b|\bwith\b|,|\s)\s*(.+)", low):

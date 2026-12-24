@@ -29,7 +29,7 @@ DATA = Path(os.environ.get("HR_DATA", ROOT / "client-data" / "app"))
 INBOX = Path(os.environ.get("HR_INBOX", DATA / "inbox"))  # one folder for each job; can be a synced OneDrive folder
 COMPANY_FILE = Path(os.environ.get("HR_COMPANY", ROOT / "client-data" / "company.json"))
 MAX_BYTES = 15 * 1024 * 1024
-TIERS = {"good": "Good fit", "maybe": "Maybe", "no": "Not a fit", "unread": "Could not read"}
+TIERS = {"good": "Good fit", "maybe": "Maybe", "few": "Few matches", "no": "Not a fit", "unread": "Could not read"}
 
 HTTPS = os.environ.get("HR_HTTPS") == "1"  # set this behind a proxy that gives https
 COOKIE = "desk"
@@ -51,6 +51,8 @@ def db() -> sqlite3.Connection:
     con = sqlite3.connect(DATA / "desk.db", timeout=20)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys = ON")
+    con.execute("PRAGMA journal_mode = WAL")  # reading never waits for writing
+    con.execute("PRAGMA secure_delete = ON")  # a deleted resume does not stay in the file
     return con
 
 
@@ -71,6 +73,8 @@ def start() -> None:
             CREATE TABLE IF NOT EXISTS settings(name TEXT PRIMARY KEY, value TEXT);""")
         if "mail" not in {c["name"] for c in con.execute("PRAGMA table_info(users)")}:  # a database from an earlier version
             con.execute("ALTER TABLE users ADD COLUMN mail INTEGER DEFAULT 0")
+        if "note" not in {c["name"] for c in con.execute("PRAGMA table_info(outlook)")}:
+            con.execute("ALTER TABLE outlook ADD COLUMN note TEXT")
         if "description" not in {c["name"] for c in con.execute("PRAGMA table_info(jobs)")}:
             con.execute("ALTER TABLE jobs ADD COLUMN description TEXT DEFAULT ''")
         have = {c["name"] for c in con.execute("PRAGMA table_info(resumes)")}
@@ -157,10 +161,12 @@ def drop_files(con, shas) -> None:
                 path.unlink(missing_ok=True)
 
 
-def take_in(con, job_id: int, owner: int, filename: str, data: bytes, origin: str | None = None) -> bool:
-    """Store one resume. Return False when this person already has the same file in this job."""
+def take_in(con, job_id: int, owner: int, filename: str, data: bytes, origin: str | None = None, by_hand: bool = False) -> bool:
+    """Store one resume. Return False when this person already has the same file in this job.
+    A deleted resume comes back only when a person adds it by hand."""
     sha = hashlib.sha256(data).hexdigest()
-    if con.execute("SELECT 1 FROM resumes WHERE job = ? AND owner = ? AND sha = ?", (job_id, owner, sha)).fetchone():
+    old = con.execute("SELECT id, removed FROM resumes WHERE job = ? AND owner = ? AND sha = ?", (job_id, owner, sha)).fetchone()
+    if old and not (old["removed"] and by_hand):
         return False
     path = DATA / "files" / (sha + Path(filename).suffix.lower())
     path.write_bytes(data)
@@ -171,6 +177,8 @@ def take_in(con, job_id: int, owner: int, filename: str, data: bytes, origin: st
         starts = rules.lines_for_model(resume)
         if starts:
             blob = model.embed([resume.line_at(s).text for s in starts]).tobytes()
+    if old:
+        con.execute("DELETE FROM resumes WHERE id = ?", (old["id"],))
     con.execute("INSERT INTO resumes(job, owner, filename, sha, received, text, starts, vectors, origin) VALUES (?,?,?,?,?,?,?,?,?)",
                 (job_id, owner, filename, sha, datetime.now().isoformat(timespec="seconds"), text, json.dumps(starts), blob, origin))
     return True
@@ -182,10 +190,11 @@ def scan(con, job: dict) -> None:
         return
     folder = INBOX / job["folder"]
     folder.mkdir(exist_ok=True)
-    with _scan, con:
+    with _scan:
         for path in sorted(folder.iterdir()):
             if path.is_file() and path.suffix.lower() in reader.READABLE | {".doc"} and not path.name.startswith(("~", ".")) and path.stat().st_size <= MAX_BYTES:
-                take_in(con, job["id"], job["creator"], path.name, path.read_bytes())
+                with con:
+                    take_in(con, job["id"], job["creator"], path.name, path.read_bytes())
 
 
 def check_mail(con, user_id: int) -> tuple[int, int]:
@@ -220,32 +229,42 @@ def watch_mail() -> None:
     while True:
         try:
             with closing(db()) as con:
-                for (user_id,) in con.execute("SELECT o.user FROM outlook o JOIN users u ON u.id = o.user WHERE u.mail AND o.token IS NOT NULL AND o.folder IS NOT NULL").fetchall():
-                    check_mail(con, user_id)
-        except Exception as e:  # one bad message must not stop the reading for everybody
+                everyone = con.execute("SELECT o.user FROM outlook o JOIN users u ON u.id = o.user WHERE u.mail AND o.token IS NOT NULL AND o.folder IS NOT NULL").fetchall()
+            for (user_id,) in everyone:
+                try:
+                    with closing(db()) as con:
+                        check_mail(con, user_id)
+                except outlook.Problem:
+                    pass  # it is stored, and the person sees it
+                except Exception as e:  # one mailbox must not stop the reading for everybody
+                    print("Mail check failed:", type(e).__name__, flush=True)
+                    with closing(db()) as con, con:
+                        con.execute("UPDATE outlook SET problem = ? WHERE user = ?", ("Something went wrong in the app. I will try again.", user_id))
+        except Exception as e:
             print("Mail check failed:", type(e).__name__, flush=True)
         time.sleep(MAIL_EVERY * 60)
 
 
-def results(con, job: dict, owner: int, one: int | None = None) -> tuple[list[dict], dict[int, Resume]]:
+def results(con, job: dict, owner: int, one: int | None = None, listed: bool = False) -> tuple[list[dict], dict[int, Resume]]:
     """The people of one HR user, sorted, with the reasons. With one: only that resume."""
     use_words(con, owner)
-    rows = con.execute("SELECT * FROM resumes WHERE job = ? AND owner = ? AND NOT removed AND id = coalesce(?, id)", (job["id"], owner, one)).fetchall()
+    rows = con.execute("SELECT * FROM resumes WHERE job = ? AND owner = ? AND NOT removed AND id = coalesce(?, id) AND (NOT ? OR decision = 'shortlist')", (job["id"], owner, one, listed)).fetchall()
     marks: dict[int, dict] = {}
     for m in con.execute("SELECT c.* FROM confirmed c JOIN resumes r ON r.id = c.resume WHERE r.job = ? AND r.owner = ?", (job["id"], owner)):
         marks.setdefault(m["resume"], {})[m["key"]] = bool(m["value"])
     company_rules, today = company(con), datetime.now().date().isoformat()
     people, resumes = [], {}
     for row in rows:
-        base = {"id": row["id"], "file": row["filename"], "received": row["received"], "decision": row["decision"], "origin": row["origin"], "today": row["received"][:10] == today}
+        base = {"id": row["id"], "sha": row["sha"], "file": row["filename"], "received": row["received"], "decision": row["decision"], "origin": row["origin"], "today": row["received"][:10] == today}
         if not row["text"]:
             people.append({**base, "name": row["filename"], "tier": "unread", "score": None, "checks": [], "flags": [], "notes": [], "breakdown": [], "text": "", "heads": [],
-                           "verdict": "I could not read this file. It can be a scan or a photo. Please open it, or ask for a Word or PDF copy."})
+                           "verdict": "This is an old Word file (.doc). I cannot read it. Open it, save it as PDF, and add it again." if row["filename"].lower().endswith(".doc") else
+                           "I could not read this file. It can be a scan or a photo. Please open it, or ask for a Word or PDF copy."})
             continue
         r = resumes[row["id"]] = Resume(row["text"], row["filename"])
         starts = json.loads(row["starts"])
         vectors = (starts, np.frombuffer(row["vectors"], np.float32).reshape(len(starts), -1)) if row["vectors"] and model.ready() else None
-        people.append({**base, "name": r.name, "text": r.text, "heads": [l.start for l in r.lines if l.heading], **rules.screen(r, job["criteria"], company_rules, job["off"], marks.get(row["id"], {}), vectors)})
+        people.append({**base, "name": r.name, "text": r.shown, "heads": [l.start for l in r.lines if l.heading], **rules.screen(r, job["criteria"], company_rules, job["off"], marks.get(row["id"], {}), vectors)})
     order = list(TIERS)
     people.sort(key=lambda p: (order.index(p["tier"]), -(p["score"] or 0), p["name"]))
     for n, p in enumerate(people, 1):
@@ -260,8 +279,17 @@ def shortlist(con, job: dict) -> list[dict]:
     if job["filled"]:
         return []
     for owner, name in con.execute("SELECT DISTINCT u.id, u.name FROM resumes r JOIN users u ON u.id = r.owner WHERE r.job = ? AND r.decision = 'shortlist' AND NOT r.removed", (job["id"],)).fetchall():
-        out += [{**p, "sender": name} for p in results(con, job, owner)[0] if p["decision"] == "shortlist"]
-    out.sort(key=lambda p: (-(p["score"] or 0), p["name"]))
+        for p in results(con, job, owner, listed=True)[0]:
+            twin = next((o for o in out if o["sha"] == p["sha"]), None)
+            if twin:  # two HR people sent the same resume: show it one time, with the better result
+                twin["sender"] += f" and {name}"
+                if (p["score"] or 0) > (twin["score"] or 0):
+                    twin.update({k: v for k, v in p.items() if k != "sender"})
+            else:
+                out.append({**p, "sender": name})
+    order = list(TIERS)
+    out.sort(key=lambda p: (order.index(p["tier"]), -(p["score"] or 0), p["name"]))
+    rules.stand_out([p for p in out if p["tier"] != "unread"])
     for n, p in enumerate(out, 1):
         p["rank"] = n
     return out
@@ -466,10 +494,20 @@ def state(request: Request):
             scan(con, get_job(con, row["id"]))
         jobs = all_jobs(con)
         for job in jobs:
-            job["count"], job["today"], job["waiting"] = con.execute("SELECT count(*), coalesce(sum(substr(received, 1, 10) = ?), 0), coalesce(sum(decision IS NULL), 0) FROM resumes WHERE job = ? AND owner = ? AND NOT removed", (today, job["id"], user["id"])).fetchone()
+            job["count"], job["today"], job["waiting"], job["asking"] = con.execute("SELECT count(*), coalesce(sum(substr(received, 1, 10) = ?), 0), coalesce(sum(decision IS NULL), 0), coalesce(sum(decision = 'ask'), 0) FROM resumes WHERE job = ? AND owner = ? AND NOT removed", (today, job["id"], user["id"])).fetchone()
         week = con.execute("""SELECT count(*) AS reviewed, coalesce(sum((said = 'good' AND decision = 'no') OR (said = 'no' AND decision = 'shortlist')), 0) AS differed
             FROM resumes WHERE owner = ? AND NOT removed AND decision IS NOT NULL AND decided >= ?""", (user["id"], (datetime.now() - timedelta(days=7)).isoformat())).fetchone()
-        return {"me": user, "week": dict(week), "loose": loose(con, user["id"]), "outlook": {"ready": outlook.ready() and bool(user["mail"]), "on": bool(con.execute("SELECT 1 FROM outlook WHERE user = ? AND token IS NOT NULL", (user["id"],)).fetchone())}, "jobs": jobs, "company": company(con), "inbox": str(INBOX), "places": list(PLACES), "languages": list(LANGUAGES), "model": model.ready()}
+        return {"me": user, "week": dict(week), "loose": loose(con, user["id"]), "outlook": {"ready": outlook.ready() and bool(user["mail"]), **mail_state(con, user["id"])}, "jobs": jobs, "company": company(con), "inbox": str(INBOX), "places": list(PLACES), "languages": list(LANGUAGES), "model": model.ready()}
+
+
+def mail_state(con, user_id: int) -> dict:
+    """Does the mail really work? The home page says it in one line."""
+    box = con.execute("SELECT token IS NOT NULL AS live, folder, folder_name, checked, problem, note FROM outlook WHERE user = ?", (user_id,)).fetchone()
+    if not box:
+        return {"on": False, "say": ""}
+    late = box["checked"] and datetime.now() - datetime.fromisoformat(box["checked"]) > timedelta(minutes=3 * MAIL_EVERY + 5)
+    say = "ended" if not box["live"] else "folder" if not box["folder"] else "problem" if box["problem"] else "late" if late else "good"
+    return {"on": bool(box["live"]), "say": say, "folder": box["folder_name"], "checked": box["checked"], "problem": box["problem"], "note": box["note"]}
 
 
 def loose(con, user_id: int) -> list[dict]:
@@ -498,7 +536,7 @@ def new_job(request: Request, text: str = Form(""), title: str = Form(""), posit
     with closing(db()) as con, con:
         user = me(request, con)
         job = rules.suggest(text)
-        return get_job(con, add_job(con, title.strip()[:80] or job["title"], job["criteria"], [], positions, user, text.strip()))
+        return {"unused": job["unused"], **get_job(con, add_job(con, title.strip()[:80] or job["title"], job["criteria"], [], positions, user, text.strip()))}
 
 
 @app.post("/api/jobs/{job_id}/copy")
@@ -509,12 +547,13 @@ def copy_job(job_id: int, request: Request):
 
 
 @app.get("/api/jobs/{job_id}")
-def show_job(job_id: int, request: Request):
+def show_job(job_id: int, request: Request, view: str = ""):
     with closing(db()) as con:
         user, job = me(request, con), get_job(con, job_id)
         if user["role"] != "viewer":
             scan(con, job)
-        people = people_for(con, job, user)
+        # An administrator can look at what management sees: only people that HR sent.
+        people = shortlist(con, job) if view == "management" and user["role"] == "admin" else people_for(con, job, user)
         mine = learned(con, user["id"])
         use_words(con, user["id"])
         for c in job["criteria"]:
@@ -541,16 +580,17 @@ class JobChange(BaseModel):
 def change_job(job_id: int, body: JobChange, request: Request):
     with closing(db()) as con, con:
         me(request, con)
-        job = open_job(con, job_id)
+        job, unused = open_job(con, job_id), []
         criteria = []
         for c in body.criteria:
             for text in rules.split_requirements(c["text"]) if c.get("new") else [c["text"]]:
                 criteria.append({"group": "nice" if c["group"] == "nice" else "must", "text": text})
         description = job["description"] if body.description is None else body.description.strip()
         if body.read_again:
-            criteria = rules.suggest(description)["criteria"]
+            again = rules.suggest(description)
+            criteria, unused = again["criteria"], again["unused"]
         save_job(con, {**job, "title": body.title.strip() or job["title"], "criteria": criteria, "off": body.off, "positions": body.positions, "hired": body.hired, "description": description})
-    return {"ok": True}
+    return {"ok": True, "unused": unused}
 
 
 class Filled(BaseModel):
@@ -573,17 +613,17 @@ def archive_job(job_id: int, body: Filled, request: Request):
 @app.post("/api/jobs/{job_id}/resumes")
 def add_resumes(job_id: int, files: list[UploadFile], request: Request):
     added, same, refused = 0, 0, []
-    with closing(db()) as con, con:
+    with closing(db()) as con:
         open_job(con, job_id)
         for f in files:
             data = f.file.read(MAX_BYTES + 1)
             name = Path(f.filename or "resume").name
             if len(data) > MAX_BYTES or Path(name).suffix.lower() not in reader.READABLE | {".doc"}:
                 refused.append(name)
-            elif take_in(con, job_id, request.state.user["id"], name, data):
-                added += 1
             else:
-                same += 1
+                with con:  # each file alone: other people do not wait, and nothing is lost if one file fails
+                    new = take_in(con, job_id, request.state.user["id"], name, data, by_hand=True)
+                added, same = added + new, same + (not new)
     return {"added": added, "same": same, "refused": refused}
 
 
@@ -592,7 +632,7 @@ def delete_resume(resume_id: int, request: Request):
     """Delete the content of a resume. Keep only its fingerprint, so the folder scan does not add it again."""
     with closing(db()) as con, con:
         sha = own_resume(con, resume_id, request.state.user)["sha"]
-        con.execute("UPDATE resumes SET removed = 1, decision = NULL, text = '', filename = '', starts = '[]', vectors = NULL WHERE id = ?", (resume_id,))
+        con.execute("UPDATE resumes SET removed = 1, decision = NULL, origin = NULL, text = '', filename = '', starts = '[]', vectors = NULL WHERE id = ?", (resume_id,))
         con.execute("DELETE FROM confirmed WHERE resume = ?", (resume_id,))
         drop_files(con, [sha])
     return {"ok": True}
@@ -601,11 +641,12 @@ def delete_resume(resume_id: int, request: Request):
 @app.get("/api/resumes/{resume_id}/file")
 def original(resume_id: int, request: Request):
     with closing(db()) as con:
-        if request.state.user["role"] == "viewer":
+        row = None
+        if request.state.user["role"] in ("viewer", "admin"):  # what HR sent to the shortlist
             row = con.execute("SELECT r.* FROM resumes r JOIN jobs j ON j.id = r.job WHERE r.id = ? AND r.decision = 'shortlist' AND NOT r.removed AND j.filled IS NULL", (resume_id,)).fetchone()
-            if not row:
+            if not row and request.state.user["role"] == "viewer":
                 raise HTTPException(404, "This resume does not exist.")
-        else:
+        if not row:
             row = own_resume(con, resume_id, request.state.user)
     kind = Path(row["filename"]).suffix.lower()
     return FileResponse(DATA / "files" / (row["sha"] + kind), filename=row["filename"], content_disposition_type="inline" if kind == ".pdf" else "attachment")
@@ -746,7 +787,7 @@ def sort_loose(body: Sort, request: Request):
             if not row:
                 raise HTTPException(404, "This file does not exist.")
             if body.job is not None and row["sha"]:
-                take_in(con, body.job, user_id, row["filename"], (DATA / "files" / (row["sha"] + Path(row["filename"]).suffix.lower())).read_bytes(), row["origin"])
+                take_in(con, body.job, user_id, row["filename"], (DATA / "files" / (row["sha"] + Path(row["filename"]).suffix.lower())).read_bytes(), row["origin"], by_hand=True)
             con.execute("DELETE FROM loose WHERE id = ?", (file_id,))
             shas.append(row["sha"])
         drop_files(con, shas)
@@ -820,7 +861,7 @@ def excel(job_id: int, request: Request):
         found = {c["key"]: c for c in p["checks"]}
         rows.append([p["rank"], p["name"], TIERS[p["tier"]], p["score"], p["verdict"],
                      *[f"{words[found[k]['status']]}. {found[k]['why']}" if k in found else "" for k, _ in labels],
-                     "\n".join(c["ask"] for c in p["checks"] if c["ask"]) if p["tier"] != "no" else "", "\n".join(p["flags"]), p["file"], p["received"].replace("T", " ")])
+                     "\n".join(c["ask"] for c in p["checks"] if c["ask"]) if p["tier"] not in ("no", "unread") else "", "\n".join(p["flags"]), p["file"], p["received"].replace("T", " ")])
     return workbook(f"results-{job_id}.xlsx", rows, [5, 22, 12, 10] + [34] * (len(rows[0]) - 4), range(6, 6 + len(labels)))
 
 

@@ -23,8 +23,8 @@ def test_bridge_gives_the_same_groups(tmp_path):
     samples.make(tmp_path / "cv")
     out = subprocess.run([sys.executable, "-c", SCRIPT, str(tmp_path / "cv")], cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8", check=True).stdout.splitlines()
     assert json.loads(out[0]) == {
-        "Tan Wei Ling": "good", "Aisyah Rahman": "maybe", "李明": "maybe", "Marcus Lee": "maybe",
-        "Priya Nair": "no", "Jason Goh": "no", "Nur Hidayah": "no", "Budi Santoso": "no", "scan0001.pdf": "unread"}
+        "Tan Wei Ling": "good", "Aisyah Rahman": "good", "李明": "maybe", "Marcus Lee": "good",
+        "Priya Nair": "no", "Jason Goh": "no", "Nur Hidayah": "few", "Budi Santoso": "no", "scan0001.pdf": "unread"}
     assert out[1] == "1"  # only the scan: PDF and Word files are read
     assert out[2] == "404 True"
 

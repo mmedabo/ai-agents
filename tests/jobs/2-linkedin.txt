@@ -1,0 +1,41 @@
+About the job
+Who We Are
+
+Contoso Optical is a fast-growing network solutions provider headquartered in Singapore with offices in Kuala Lumpur and Hong Kong. We help carriers, banks and data centres to move data faster. In 2024 we were named one of the best places to work.
+
+The Opportunity
+
+We're seeking a Senior Network Engineer (Optical Transport) who is passionate about technology and wants to make an impact. You will be the technical lead for our DWDM and OTN projects in the region.
+
+What You'll Do
+
+• Design, implement and troubleshoot DWDM / OTN optical networks for service provider customers
+• Lead site surveys, installation and commissioning together with field engineers
+• Provide L3 support and root cause analysis for critical incidents
+• Write HLD and LLD documents
+• Mentor junior engineers
+
+What You'll Bring
+
+• Bachelor's Degree in Electrical Engineering, Telecommunications or Computer Science
+• 5+ years of hands-on experience in optical transport networks (Ciena, Nokia, Infinera or Huawei)
+• Strong knowledge of routing and switching (BGP, OSPF, MPLS)
+• CCNP or equivalent certification
+• Willing to travel up to 30% within Southeast Asia
+• Excellent communication skills in English; Cantonese or Mandarin is a plus
+
+Nice to Have
+
+• Experience with Python or Ansible for network automation
+• PMP certification
+
+Why Join Us
+
+• Competitive salary and annual bonus
+• Hybrid working, 2 days from home
+• Learning budget of S$2,000 per year
+
+Contoso Optical is an equal opportunity employer.
+
+Desired Skills and Experience
+DWDM, OTN, BGP, MPLS, CCNP

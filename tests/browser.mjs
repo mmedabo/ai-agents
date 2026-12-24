@@ -18,7 +18,7 @@ const visitor = async (size = {width: 1440, height: 900}) => {
   const p = await (await browser.newContext({viewport: size, permissions: ["clipboard-read", "clipboard-write"]})).newPage()
   p.setDefaultTimeout(5000)
   p.on("pageerror", e => faults.push("page error: " + e.message))
-  p.on("console", m => m.type() === "error" && !/status of 40\d/.test(m.text()) && faults.push("console: " + m.text().slice(0, 200)))
+  p.on("console", m => m.type() === "error" && !/status of (40\d|500)|ERR_FAILED/.test(m.text()) && faults.push("console: " + m.text().slice(0, 200)))
   await p.goto(url); await p.waitForSelector(".gate")
   return p
 }
@@ -52,6 +52,10 @@ try {
   await p.dragAndDrop(".chip:has-text('Telecom')", ".zone >> nth=0"); await settle(p); ok("drag to must-have", (await p.innerText(".zone >> nth=0")).includes("Telecom"))
   await p.dragAndDrop(".chip:has-text('Telecom')", ".zone >> nth=1"); await settle(p)
 
+  // a refused save keeps the box and the text. Enter inside a Chinese word adds nothing.
+  await p.route("**/api/jobs/*", r => r.request().method() === "PUT" ? r.fulfill({status: 500, body: "{}"}) : r.continue()); await p.click(".plus >> nth=0"); await type(p, "#ct", "Python"); await p.click("dialog .go"); await settle(p); ok("a refused save keeps the text", await p.inputValue("#ct") === "Python" && (await p.innerText("#err")).length > 5); await p.unroute("**/api/jobs/*")
+  await p.evaluate(() => document.querySelector("#ct").dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", keyCode: 229, isComposing: true, bubbles: true}))); await settle(p); ok("Enter in a Chinese word does not add", await p.isVisible("#ct")); await p.click("dialog >> text=Cancel"); await shut(p)
+
   // rules and settings
   await p.uncheck(".rules label:has-text('Location') input"); await settle(p); ok("switch a rule off", !await p.isChecked(".rules label:has-text('Location') input")); await p.check(".rules label:has-text('Location') input"); await settle(p)
   await p.click("text=Change these rules"); await p.check(".pick label:has-text('China') input"); await p.selectOption("#edu", "3"); await p.click("dialog .go"); await shut(p)
@@ -63,6 +67,7 @@ try {
   await p.click(".jobbox"); await type(p, "#jx", "Buyer needs Excel, procurement and Payroll"); await p.click("dialog .go"); await shut(p); ok("change the job description", (await p.innerText(".jobbox span")).includes("Payroll") && !(await p.innerText(".zone >> nth=0")).includes("Payroll"))
   await p.click(".jobbox"); await p.click("#jx"); await p.keyboard.press("ControlOrMeta+A"); for (const line of ["Buyer", "Requirements", "Excel", "Procurement", "Nice to have", "Mandarin"]) { await p.keyboard.type(line); await p.keyboard.press("Enter") }
   await p.click("dialog >> text=Save and read the requirements again"); await shut(p); ok("read the requirements again", /Excel[\s\S]*Procurement/.test(await p.innerText(".zone >> nth=0")) && (await p.innerText(".zone >> nth=1")).includes("Mandarin"))
+  await p.click(".jobbox"); await p.click("#jx"); await p.keyboard.press("ControlOrMeta+End"); await p.keyboard.press("Enter"); await p.keyboard.type("Requirements"); await p.keyboard.press("Enter"); await p.keyboard.type("Class 3 driving licence"); await p.click("dialog >> text=Save and read the requirements again"); await shut(p); ok("a line that was not used is shown", (await p.innerText(".unused")).includes("driving licence")); await p.click(".unused >> text=It helps"); await settle(p); ok("and can be added", (await p.innerText(".zone >> nth=1")).includes("driving licence") && !await p.isVisible(".unused")); await p.click(".chip:has-text('driving')"); await p.click("dialog >> text=Remove"); await shut(p)
 
   // resumes: choose, read, decide
   const [chooser] = await Promise.all([p.waitForEvent("filechooser"), p.click("text=Choose files")]); await chooser.setFiles(readdirSync(join(dir, "cv")).map(f => join(dir, "cv", f)))
@@ -70,7 +75,7 @@ try {
   const first = await p.innerText("#name")
   await p.click(".need >> nth=0 >> button"); ok("open a reason", await p.isVisible(".need .more"))
   await p.click("text=Read the job description"); ok("job description beside a resume", (await p.inputValue("#jx")).startsWith("Buyer")); await p.click("dialog >> text=Cancel"); await shut(p)
-  await p.click(".about summary"); ok("open the details", await has(p, "How the score is made"))
+  await p.click(".about summary"); ok("open the details", await has(p, "The points only set the order"))
   await p.keyboard.press("ArrowRight"); await settle(p); ok("arrow key: next person", await p.innerText("#name") !== first); await p.keyboard.press("ArrowLeft"); await settle(p)
   await p.keyboard.press("s"); await p.waitForFunction(f => document.querySelector("#name")?.innerText !== f, first); await settle(p); ok("key S: shortlist", (await p.innerText("#toast")).includes("shortlist"))
   await p.click("#toast button"); await settle(p); ok("Undo", await p.innerText("#name") === first)
@@ -79,6 +84,15 @@ try {
   await p.click(".strip button >> nth=0"); await p.waitForTimeout(900)
   const line = await p.locator(".sheet div:not(.nm):not(.hd)").last().boundingBox(); await p.mouse.dblclick(line.x + 30, line.y + line.height / 2); await p.waitForSelector("#pen button"); await p.click("#pen button >> nth=0"); await p.waitForTimeout(700); ok("mark a word to teach it", (await p.innerText("#toast")).includes("I learned it")); await p.click("#toast button"); await settle(p)
   await p.click(".about summary"); await p.click("text=Delete this resume"); await p.click("dialog >> text=Cancel"); await shut(p); await p.click("text=Delete this resume"); await p.click("dialog .go"); await shut(p); ok("delete a resume", await p.locator(".strip button").count() === 8)
+
+  // a wrong result can be corrected, green and red, and the open part stays open
+  await p.click(".strip button >> nth=0"); await settle(p); const green = p.locator(".need.c-yes >> nth=0"), what = await green.locator("button span >> nth=1").innerText(); await green.locator("button").click(); await p.click(".need.open >> text=It is not met"); await p.waitForTimeout(700)
+  const fixed = p.locator(`.need:has-text("${what}") >> nth=0`); ok("correct a green line", /c-no/.test(await fixed.getAttribute("class"))); if (!await p.isVisible(".need.open")) await fixed.locator("button").first().click(); await p.click(".need.open >> text=Undo my answer"); await p.waitForTimeout(700)
+  await p.click(".about summary"); await p.click(".about .need >> nth=0 >> button"); await settle(p); ok("a company rule opens inside the details", await p.isVisible(".about .need .more"))
+  // a word that somebody types by mistake decides nothing
+  const chosen = () => p.locator(".strip [class^=d-]").count(), before = await chosen(); await p.evaluate(() => document.activeElement.blur()); await p.keyboard.type("nassan", {delay: 90}); await p.waitForTimeout(900); ok("a typed word is no choice", await chosen() === before)
+  // a choice that is not saved: the paper comes back, with a message
+  await p.route("**/decide", r => r.abort()); await p.click('.choose button:has-text("Not now")'); await p.waitForTimeout(900); ok("a failed choice brings the paper back", await p.evaluate(() => { const s = document.querySelector(".sheet"); return s && getComputedStyle(s).opacity === "1" && s.getBoundingClientRect().left > 0 }) && (await p.innerText("#toast")).includes("does not answer")); await p.unroute("**/decide")
 
   // everyone: ask, compare, open a card
   await p.click("text=Everyone and settings"); await p.waitForSelector(".columns"); await settle(p)
@@ -106,6 +120,18 @@ try {
   const g = await visitor({width: 390, height: 844}); await type(g, "#email", "grace@example.com"); await type(g, "#password", "other-password"); await g.keyboard.press("Enter"); await g.waitForSelector("#po"); await type(g, "#po", "other-password"); await type(g, "#pn", secret); await g.click("dialog .go"); await g.waitForSelector(".hero"); await settle(g)
   ok("management starts with the people to meet", (await g.innerText(".hero h1")).includes("1 person to meet"))
   await g.click(".hero .btn"); await g.waitForSelector(".review"); ok("management opens the shortlist", !await g.isVisible("text=Not now")); await g.click("text=Read the job description"); ok("management reads the job description", (await g.innerText(".jobtext")).includes("Procurement") && !await g.isVisible("#jx")); await g.click("dialog >> text=Close"); ok("the phone page is not too wide", await g.evaluate(() => document.documentElement.scrollWidth) === 390)
+
+  // a resume of normal length: two pages
+  const long = ["Michelle a/p Subramaniam", "Singapore", "+65 9000 0009", "", "WORK EXPERIENCE", ...Array.from({length: 8}, (_, i) => [`Buyer Jan ${2010 + i} - Dec ${2010 + i}`, ...Array.from({length: 9}, (_, k) => `- Procurement and Excel, task ${k + 1} with suppliers in several countries of the region`)]).flat(), "EDUCATION", "Diploma in Business", "LANGUAGES", "English"].join("\n")
+  await p.bringToFront(); await p.click(".home"); await p.waitForSelector(".jobs"); await p.click("button.job >> nth=0"); await settle(p); await p.setInputFiles("#files", {name: "FINAL v7.txt", mimeType: "text/plain", buffer: Buffer.from(long)})
+  await p.waitForFunction(() => /added to/.test(document.querySelector("#toast")?.innerText)); await settle(p); ok("the name with a/p is read", await p.innerText("#name") === "Michelle a/p Subramaniam")
+  await p.click('.choose button:has-text("Shortlist")'); await p.waitForTimeout(700); await p.click(".home"); await p.waitForSelector(".hero"); await settle(p)
+  const seen = async q => q.evaluate(() => { const b = document.querySelector(".hero .btn").getBoundingClientRect(); return b.top > 0 && b.bottom < innerHeight && document.documentElement.scrollWidth <= innerWidth })
+  ok("the main button is on the first screen", await seen(p)); await p.setViewportSize({width: 1280, height: 720}); ok("also on a small laptop", await seen(p))
+  await g.goto(url); await g.waitForSelector(".hero"); await settle(g); await g.click(".hero .btn"); await g.waitForSelector(".review"); await settle(g)
+  ok("a long resume fits the phone", await g.evaluate(() => document.documentElement.scrollWidth) === 390); await g.evaluate(() => scrollTo(0, 400)); if (await g.isVisible("text=Next person")) { await g.click("text=Next person"); await settle(g); ok("the next person starts at the top", await g.evaluate(() => scrollY) === 0) }
+  // the administrator looks at the page of management
+  await p.locator("button.job", {hasText: "on the shortlist"}).first().click(); await settle(p); if (await p.isVisible("text=Everyone and settings")) await p.click("text=Everyone and settings"); await settle(p); await p.click("text=What management sees"); await p.waitForSelector(".review"); await settle(p); ok("what management sees", /sent by Nina Tan/.test(await p.innerText(".said")) && !await p.isVisible("text=Not now")); await p.click("text=Back to my page"); await p.waitForSelector(".columns"); ok("and back", true)
 } catch (e) { faults.push("stopped: " + e.message.split("\n").slice(0, 3).join(" ")); console.log("STOPPED", e.message.slice(0, 400)) }
 await browser.close(); server.kill()
 if (/Traceback/.test(log)) faults.push("server error: " + log.slice(log.indexOf("Traceback"), 1500))

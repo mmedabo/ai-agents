@@ -1,0 +1,265 @@
+=== N21 | hold | pdf | good | good
+checks: U1=Y U2=Y U3=Y U4=Y R1=Y R2=Y R3=Y R4=Y R5=M R6=M
+why: Transport engineer with a full address and NUS masters.
+---
+Harish Menon
+18 Simei Rise, #07-04, S528000 | +65 8000 4321 | harish.menon@example.com
+
+Work Experience
+Transport Network Engineer, Bluepeak Telecom — Apr 2021 to Present
+Turn up of coherent 100G/400G wavelengths on Infinera and Ribbon platforms
+MPLS L3VPN provisioning
+Network Support Engineer, Harbour IT Services — Jan 2019 to Mar 2021
+Switch and router support for 60 customers
+
+Education
+MSc Electrical Engineering, NUS, 2018
+B.Tech Electronics, NIT Calicut, 2016
+
+Certs: CCNP SP, JNCIA
+
+Languages: English, Malayalam
+=== N22 | hold | docx | maybe | maybe,good
+checks: U1=Y U2=Y U3=Y U4=Y R1=Y R2=Y R3=M R4=M R5=Y R6=M
+why: Chinese optical engineer, CCNA only not mentioned.
+---
+周磊
+南京市江宁区  电话 150 0000 3333
+工作经历
+2019/07-至今 江苏光讯网络有限公司 光传输工程师
+负责密集波分设备安装调测、机房割接
+教育背景
+南京邮电大学 通信工程 学士 2015/09-2019/06
+语言
+英语熟练，可口语沟通
+=== N23 | hold | pdf | no | no
+checks: U1=Y U2=Y U3=Y U4=Y R1=M R2=M R3=M R4=M R5=M R6=Y
+why: Web developer. Nothing fits.
+---
+Jeremy Loh
+Singapore | jeremy.loh@example.com
+
+Experience
+Front-end Developer, Pixelnet IT Solutions, Jan 2021 - Present
+React, TypeScript, design systems
+Led the project management of a website relaunch
+
+Education
+BSc Computer Science, National University of Singapore, 2020
+
+Languages
+English
+=== D21 | hold | pdf | good | good
+checks: U1=Y U2=Y U3=Y U4=Y R1=Y R2=Y R3=Y R4=M R5=M R6=Y
+why: Critical facility engineer in a data hall, plain words.
+---
+Lee Kok Wai
+Iskandar Puteri, Johor
+kokwai.lee@example.com
+
+Work Experience
+Critical Facilities & IT Engineer, Tebrau Hyperscale Sdn Bhd, Feb 2023 - Present
+Operate 3 data halls (18 MW), day and night shift
+Lay and test fibre trunks and copper cables between racks
+Diagnose failed servers and swap parts
+Planned maintenance of UPS and CRAH
+
+Education
+Bachelor of Electrical Engineering, UTHM, 2022
+
+Languages
+English, Mandarin, Malay
+=== D22 | hold | pdf | maybe | maybe
+checks: U1=Y U2=Y U3=Y U4=Y R1=Y R2=Y R3=M R4=Y R5=M R6=M
+why: Cabling and operations yes. Server hardware not mentioned.
+---
+Phan Thi Lan
+Ho Chi Minh City, Vietnam
+lan.phan@example.com
+
+Work Experience
+Data Center Engineer, Saigon Cloud JSC
+March 2022 - Present
+• Operate the data center network, structured cabling, racks and power
+• Work with customers in English
+
+Education
+Bachelor of Telecommunications, Posts and Telecommunications Institute of Technology, 2021
+
+Certificates
+CCNA, CDCP
+
+Languages
+Vietnamese (native), English (IELTS 6.5)
+=== D23 | hold | pdf | no | no
+checks: U1=N U2=Y U3=Y U4=Y R1=Y R2=Y R3=Y R4=M R5=Y R6=M
+why: Lives in Dubai and does not plan to move.
+---
+Imran Khan
+Dubai, UAE
+imran.k@example.com
+
+Experience
+Data Center Engineer, Gulf Hosting FZ-LLC, 2019 - Present
+Structured cabling, server hardware troubleshooting, Linux
+
+Education
+Diploma in Electronics, 2018
+
+Languages
+English, Urdu
+=== S21 | hold | pdf | good | good
+checks: U1=Y U2=Y U3=Y U4=Y R1=Y R2=Y R3=Y R4=M R5=Y R6=M
+why: Corporate account manager for managed IT services.
+---
+Adeline Ho
+Kota Kinabalu, Sabah, Malaysia
+adeline.ho@example.com
+
+EMPLOYMENT HISTORY
+Corporate Account Manager, Borneo IT Services Sdn Bhd (2020 – Present)
+• Look after 30 corporate customers, RM 9M a year
+• Sell managed IT, cloud backup and internet lines to companies
+• Zoho CRM
+Sales Executive, Borneo IT Services Sdn Bhd (2017 – 2020)
+• Cold calls and visits to companies
+
+EDUCATION
+Bachelor of Marketing, Universiti Malaysia Sabah, 2016
+
+LANGUAGES
+English, Malay
+=== S22 | hold | pdf | no | no,maybe
+checks: U1=Y U2=Y U3=Y U4=Y R1=N R2=M R3=Y R4=Y R5=Y R6=M
+why: Phone shop supervisor. Telecom, but consumers.
+---
+Eugene Teh
+Penang, Malaysia
+eugene.teh@example.com
+
+Experience
+Retail Store Supervisor, mobile operator shop, Mar 2019 - Present
+Sell phone plans to walk-in customers, lead 5 sales staff, update CRM
+
+Education
+Diploma in Business, SEGi College, 2018
+
+Languages
+English, Mandarin, Malay
+=== S23 | hold | docx | maybe | maybe
+checks: U1=Y U2=Y U3=Y U4=M R1=Y R2=Y R3=Y R4=Y R5=M R6=Y
+why: Chinese sales manager. English is not mentioned.
+---
+孙浩
+北京市朝阳区 158 0000 2222
+工作经历
+2016.03-至今 北京通达网络 客户经理
+负责政企客户的专线和云业务销售，完成率120%，参与招投标
+教育背景
+北京工商大学 工商管理 本科
+=== F21 | hold | pdf | good | good,maybe
+checks: U1=Y U2=Y U3=Y U4=M R1=Y R2=Y R3=Y R4=Y R5=M R6=Y R7=Y
+why: Accountant with London degree, no language line.
+---
+Farhan Aziz
+Choa Chu Kang, Singapore
+farhan.aziz@example.com
+
+Work Experience
+Assistant Accountant, Pixelnet IT Solutions Pte Ltd
+Oct 2022 - Present
+Monthly closing, GST returns, fixed asset register, Excel models
+
+Education
+BSc (Hons) Accounting and Finance, University of London, 2022
+ACCA, 11 papers passed
+=== F22 | hold | pdf | maybe | maybe,good
+checks: U1=Y U2=Y U3=Y U4=Y R1=Y R2=Y R3=Y R4=M R5=Y R6=M R7=M
+why: Excel is not mentioned. Every accountant uses it. One question.
+---
+Tracy Yeung
+Mong Kok, Kowloon, Hong Kong
+tracy.yeung@example.com
+
+Work Experience
+Assistant Accountant, Victoria Telecom Limited, Sep 2022 - Present
+Month-end closing, intercompany accounts, SAP
+Accounting for two subsidiaries
+
+Education
+Bachelor of Accountancy, Lingnan University, 2022
+
+Languages
+Cantonese, English, Mandarin
+=== F23 | hold | pdf | no | no,maybe
+checks: U1=Y U2=Y U3=Y U4=Y R1=N R2=N R3=M R4=Y R5=M R6=M R7=M
+why: Cashier and admin. Degree in another subject.
+---
+Beatrice Quek
+Singapore | beatrice.quek@example.com
+
+Work Experience
+Office Administrator, Greenleaf Food Pte Ltd, Jul 2023 - Present
+Petty cash, filing, Excel lists
+
+Education
+Bachelor of Arts (History), National University of Singapore, 2023
+
+Languages
+English, Mandarin
+=== H21 | hold | pdf | good | good
+checks: U1=Y U2=Y U3=Y U4=Y R1=Y R2=Y R3=Y R4=Y R5=M R6=M R7=M
+why: Compensation and talent acquisition in other words.
+---
+Putri Anindita
+Surabaya, Indonesia
+putri.anindita@example.com
+
+Experience
+People Operations Officer, Jaya Data, May 2022 - Present
+Run the monthly salary process and BPJS for 150 employees
+Fill 30 vacancies a year, from job ad to offer
+
+HR Admin, Nusantara Fiber, Jan 2020 - Apr 2022
+Contracts and leave records
+
+Education
+Bachelor of Psychology and Human Resource Management, Universitas Airlangga, 2019
+
+Languages
+Indonesian, English (TOEFL 590)
+=== H22 | hold | pdf | maybe | maybe
+checks: U1=Y U2=Y U3=Y U4=Y R1=Y R2=Y R3=M R4=Y R5=Y R6=Y R7=M
+why: HR generalist. Payroll not mentioned.
+---
+Celine Yeo
+Bukit Merah, Singapore
+celine.yeo@example.com
+
+Work Experience
+HR Generalist, Anchor Managed Services Pte Ltd
+Jun 2023 - Present
+Recruitment, onboarding, staff events, Workday HRIS
+
+Education
+Diploma in Human Capital Management, Nanyang Polytechnic, 2022
+
+Languages
+English, Mandarin
+=== H23 | hold | pdf | no | no
+checks: U1=Y U2=Y U3=N U4=Y R1=N R2=N R3=M R4=M R5=M R6=M R7=M
+why: Receptionist with O levels.
+---
+Lydia Chew
+Yishun, Singapore
+lydia.chew@example.com
+
+Work Experience
+Receptionist, Harapan Clinic, Jan 2022 - Present
+Answer calls, register patients
+
+Education
+GCE O Level, 2020
+
+Languages
+English

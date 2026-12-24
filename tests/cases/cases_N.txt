@@ -1,0 +1,338 @@
+=== N01 | ordinary | pdf | good | good
+checks: U1=Y U2=Y U3=Y U4=Y R1=Y R2=Y R3=Y R4=Y R5=M R6=Y
+why: Six years as optical network engineer in Singapore, DWDM daily, CCNP.
+---
+Darren Teo Jun Wei
+Singapore | +65 8123 4567 | darren.teo@example.com
+
+PROFILE
+Optical network engineer with experience in long-haul and metro transport networks.
+
+WORK EXPERIENCE
+Senior Optical Network Engineer
+Straitline Networks Pte Ltd
+Jul 2022 – Present
+• Design and commission DWDM and OTN links between 14 sites in Singapore and Johor
+• Lead turn-up of 400G wavelengths on Ciena 6500 and Waveserver
+• Manage project timelines with customers and field contractors as project manager for 3 rollouts
+
+Network Engineer
+Bluepeak Telecom Pte Ltd
+Aug 2019 – Jun 2022
+• Operated IP/MPLS core network (Cisco ASR 9000, Juniper MX), BGP and OSPF
+• Handled L3 fault tickets and wrote root cause reports
+
+EDUCATION
+Bachelor of Engineering (Electrical & Electronic), Nanyang Technological University, 2019
+
+CERTIFICATIONS
+CCNP Service Provider, Ciena Optical Associate
+
+LANGUAGES
+English (fluent), Tamil (conversational)
+=== N02 | ordinary | pdf | good | good
+checks: U1=Y U2=Y U3=Y U4=Y R1=Y R2=Y R3=Y R4=M R5=Y R6=M
+why: Transmission engineer. WDM on Huawei OSN is DWDM work. Meets everything in other words.
+---
+LIM CHEE KEONG
+No. 12, Jalan SS 2/24, 47300 Petaling Jaya, Selangor
+HP: +6012-345 6789
+Email: ckl.lim@example.com
+
+CAREER OBJECTIVE
+To grow in a transmission or transport network role.
+
+EMPLOYMENT HISTORY
+Transmission Engineer, Seri Maju Communications Sdn Bhd (Mar 2021 - Present)
+- Install and maintain WDM transport equipment (Huawei OSN 9800, OSN 1800) for a mobile operator
+- Perform optical power budget, OTDR and BER tests before handover
+- Support SDH to WDM migration for 40 sites
+
+Junior Network Engineer, Kota Data Sdn Bhd (Jan 2019 - Feb 2021)
+- Configured Cisco switches and routers for branch offices
+- Prepared network diagrams
+
+ACADEMIC QUALIFICATION
+2014 - 2018  B.Eng (Hons) Telecommunications Engineering, Universiti Teknologi Malaysia, CGPA 3.21
+2013  STPM
+
+PROFESSIONAL CERTIFICATION
+Cisco Certified Network Associate (CCNA), 2020
+HCIA-Transmission, 2021
+
+LANGUAGE
+Malay, English, Mandarin, Cantonese (spoken and written except Cantonese)
+=== N03 | ordinary | docx | maybe | maybe,good
+checks: U1=Y U2=Y U3=Y U4=Y R1=Y R2=Y R3=P R4=M R5=Y R6=M
+why: Strong optical engineer. HCIP is Huawei's equal of CCNP. HR should ask, not reject.
+---
+张伟
+求职意向：光网络工程师
+现居地：广东省深圳市南山区
+手机：138 0000 1234  邮箱：zhangwei@example.com
+
+工作经历
+2020.07 – 至今    远景通信技术有限公司    传输工程师
+• 负责省干波分（WDM/OTN）系统的开通、调测和割接，累计完成60余次割接
+• 使用华为 OSN 9800、中兴 ZXONE 设备，处理光路故障
+• 编写割接方案和维护手册
+2018.07 – 2020.06    华南网络服务有限公司    网络工程师
+• 维护城域网交换机和路由器
+
+教育背景
+2014.09 – 2018.06    电子科技大学    通信工程    本科
+
+证书
+HCIP-Transmission，HCIA-Datacom
+
+语言能力
+普通话（母语）  英语（CET-6，读写流利）
+=== N04 | ordinary | pdf | no | no
+checks: U1=Y U2=Y U3=Y U4=Y R1=N R2=M R3=Y R4=M R5=Y R6=M
+why: Fresh graduate with an internship. The job asks for 3 years.
+---
+Nurul Izzah Binte Kamal
+Tampines, Singapore
+nurul.izzah@example.com | 9123 0000
+
+Education
+Ngee Ann Polytechnic, Diploma in Information Technology (Network & Security), Apr 2023 – Apr 2026
+
+Internship
+Network Operations Intern, Harbour IT Services Pte Ltd, Sep 2025 – Feb 2026
+• Monitored switches and access points with SolarWinds
+• Helped senior engineers to patch cables and label racks
+
+Certifications
+CCNA (2025)
+
+Projects
+Final year project: campus network with VLAN, OSPF and firewall in Packet Tracer
+
+Languages
+English, Malay, Mandarin (third language, basic)
+=== N05 | hard | pdf | no | no,maybe
+checks: U1=Y U2=Y U3=N U4=M R1=P R2=M R3=M R4=M R5=M R6=M
+why: Fibre splicer with N levels and NITEC. Education below diploma. Hands on fibre work but no network engineering.
+---
+Mohd Faizal Bin Osman
+Blk 412 Woodlands Street 41, Singapore 730412
+Mobile 9000 1111
+
+Working Experience
+Fibre Technician – Cableworks Engineering Pte Ltd
+Feb 2020 to Now
+- Splice and test fibre optic cable for HDB and commercial buildings
+- Use OTDR and power meter
+- Pull cable in risers and manholes
+
+Electrician – Sin Hup Electrical
+2016 to Jan 2020
+- Wiring and lighting for condominium projects
+
+Education
+ITE College West, Nitec in Electrical Technology, 2015
+GCE N Level, 2013
+
+Skills
+Fusion splicing, OTDR, work at height, driving licence class 3
+=== N06 | hard | pdf | good | good
+checks: U1=Y U2=Y U3=Y U4=Y R1=Y R2=Y R3=Y R4=Y R5=M R6=M
+why: Contractor through agencies. Every job is short because it is a project. About 5 years in total, all on target.
+---
+RAJESH KUMAR S/O MANIAM
+Yishun, Singapore 760123 · 8234 5678 · rajesh.k@example.com
+
+SUMMARY
+Contract network engineer. Projects for telcos and system integrators.
+
+CAREER HISTORY
+01/26 – Present   Network Engineer (Contract), Orion Systems, client: mobile operator
+• DWDM ring expansion with Nokia 1830 PSS
+02/25 – 12/25   Network Engineer (Contract), Talentgrid, client: cable operator
+• IP/MPLS migration, 200 routers
+05/24 – 01/25   Field Network Engineer (Contract), Talentgrid
+• Installed optical transport nodes and tested wavelengths
+06/23 – 03/24   Network Engineer (Contract), Delta Integration
+• Refresh of LAN switches for a bank
+01/22 – 05/23   Network Engineer (Contract), Delta Integration
+• BGP and OSPF support, on call
+
+EDUCATION
+Diploma in Electronics, Temasek Polytechnic, 2020
+
+CERTIFICATIONS
+CCNP Enterprise (valid to 2027), CCNA
+
+LANGUAGES
+English and Tamil, fluent
+=== N07 | hard | docx | maybe | maybe,good
+checks: U1=Y U2=Y U3=Y U4=Y R1=P R2=Y R3=Y R4=Y R5=M R6=M
+why: No dates, so the years must be asked. CCIE is higher than CCNP and must count.
+---
+Victor Pang
+Kuala Lumpur, Malaysia
+victor.pang@example.com
+
+Summary
+Network professional with more than 12 years of experience in carrier networks across Malaysia and Singapore.
+
+Experience
+Principal Engineer, Transport and Core, Meridian Carrier Services
+Owner of the DWDM and IP/MPLS design standard. Reviewed all low level designs.
+Senior Network Engineer, Meridian Carrier Services
+Rolled out segment routing and 100G waves.
+Network Engineer, Axis Broadband
+Supported the BGP edge.
+
+Education
+Bachelor Degree in Computer Science, Universiti Malaya
+
+Certification
+CCIE Service Provider #00000, JNCIP-SP
+
+Languages: English, Bahasa Malaysia
+=== N08 | ordinary | pdf | no | no
+checks: U1=N U2=Y U3=Y U4=Y R1=Y R2=Y R3=Y R4=Y R5=M R6=M
+why: Lives in Chennai. The company rule accepts South-East Asia and China only.
+---
+Karthik Subramanian
+Chennai, India | +91 90000 12345 | karthik.s@example.com
+Willing to relocate to Singapore
+
+Professional Experience
+Senior Network Engineer, Coastal Infotech Pvt Ltd, Chennai            Jun 2021 – Till date
+- DWDM and OTN operations for an Indian carrier, Ciena and Infinera platforms
+- IP/MPLS troubleshooting
+Network Engineer, Bharat Netlink, Chennai            Jul 2018 – May 2021
+- L2 support for Cisco routers
+
+Education
+B.E. Electronics and Communication Engineering, Anna University, 2018 (First Class)
+
+Certifications: CCNP, CCNA
+
+Languages known: English, Tamil, Hindi
+=== N09 | hard | pdf | good | good
+checks: U1=Y U2=Y U3=Y U4=Y R1=Y R2=Y R3=Y R4=Y R5=M R6=M
+why: Lives in Singapore now: a local address without the word Singapore. Studied and worked in India before.
+---
+Priyanka Venkatesh
+Blk 123 Tampines Street 11 #05-12 S(520123)
+Contact: 9345 0000 / priyanka.v@example.com
+EP holder, notice period 1 month
+
+EXPERIENCE SUMMARY
+Optical and IP engineer with 7+ years in service provider networks.
+
+PROFESSIONAL EXPERIENCE
+Optical Network Engineer | Lioncity Fibre Pte Ltd | Oct 2023 – Present
+• Provision DWDM services (Nokia 1830) and do capacity planning
+• Automated alarm reports with Python
+
+Network Engineer | Coastal Infotech Pvt Ltd, Chennai, India | Jul 2019 – Sep 2023
+• IP/MPLS backbone support, BGP, OSPF, LDP
+
+EDUCATION
+B.E. (ECE), Anna University, Chennai, 2019
+
+CERTIFICATES
+CCNP Service Provider
+
+LANGUAGES
+English, Tamil, Hindi
+=== N10 | hard | pdf | good | good
+checks: U1=Y U2=Y U3=Y U4=Y R1=Y R2=Y R3=Y R4=Y R5=Y R6=Y
+why: Hong Kong engineer. The address says "Shatin, N.T." and not Hong Kong.
+---
+CHAN Ka Ho, Jason
+Flat B, 12/F, Garden Court, Shatin, N.T.
+Tel: +852 9000 0000   Email: jason.chan@example.com
+
+WORKING EXPERIENCE
+Engineer II, Transmission Network, Victoria Telecom Limited                         Aug 2021 - Present
+Plan and implement DWDM backbone between data centres in Tseung Kwan O and Shatin
+Project manager for the 800G upgrade, budget HK$12M
+Assistant Engineer, IP Network, Victoria Telecom Limited                             Jul 2019 - Jul 2021
+Configure MPLS VPN and QoS for enterprise customers
+
+EDUCATION
+2015 - 2019   BEng (Hons) in Electronic Engineering, The Hong Kong University of Science and Technology (Second Upper)
+2015   HKDSE
+
+PROFESSIONAL QUALIFICATIONS
+CCNP, CCNA, PMP
+
+LANGUAGE ABILITIES
+Cantonese (Native), English (Fluent, IELTS 7.0), Putonghua (Good)
+=== N11 | hard | pdf | maybe | maybe
+checks: U1=Y U2=Y U3=Y U4=Y R1=Y R2=Y R3=P R4=M R5=M R6=M
+why: NOC engineer for a DWDM network. CCNA is not finished yet. Ask for the exam date.
+---
+Siti Aminah Binti Rosli
+Cyberjaya, Malaysia
++60 13 000 1234 / aminah.rosli@example.com
+
+WORK EXPERIENCE
+NOC Engineer, Penta Carrier Sdn Bhd
+Nov 2021 - Present
+• First and second line support of a DWDM and Carrier Ethernet network, 24x7 shift
+• Open tickets with vendors and follow the SLA
+• Weekly network report to management
+
+Technical Support Executive, Kiosk Tech Sdn Bhd
+Jan 2020 - Oct 2021
+• Phone support for POS systems
+
+EDUCATION
+Diploma in Telecommunication Engineering, Politeknik Ungku Omar, 2019
+
+CERTIFICATION
+CCNA - in progress, exam planned for March 2027
+
+LANGUAGES
+Bahasa Malaysia (native), English (good)
+=== N12 | hard | pdf2 | maybe | maybe
+checks: U1=Y U2=Y U3=Y U4=Y R1=Y R2=M R3=Y R4=Y R5=Y R6=M
+why: Strong enterprise network engineer. Two of three must-haves are clear, DWDM is only not mentioned. Client rule: missing information is a question, not a fail.
+side: CONTACT / Singapore / 9777 0000 / ryan.ho@example.com / / SKILLS / Cisco IOS XE / BGP, OSPF, MPLS / SD-WAN / Fortinet / Wireshark / / LANGUAGES / English / Mandarin / / EDUCATION / BSc Computing / University of Portsmouth / 2017
+---
+RYAN HO
+Network Engineer
+
+WORK EXPERIENCE
+Senior Network Engineer
+Anchor Managed Services Pte Ltd
+Jan 2021 - Present
+• Own the WAN and data centre network of 6 enterprise clients
+• Cut incident time by 30% with better monitoring
+• Migrated 80 branches from MPLS to SD-WAN
+
+Network Engineer
+Quayside Solutions Pte Ltd
+Jun 2017 - Dec 2020
+• Routing and switching projects for schools and hospitals
+
+CERTIFICATIONS
+CCNP Enterprise
+=== N13 | hard | pdf | maybe | maybe,good
+checks: U1=Y U2=Y U3=Y U4=M R1=Y R2=Y R3=Y R4=M R5=M R6=M
+why: Vietnamese engineer in Hanoi. "Engineer's degree" is a 5 year degree. English resume, but the language level is not stated.
+---
+Nguyen Van Minh
+Cau Giay District, Hanoi, Vietnam
+Phone: +84 900 000 000
+
+Objective: Optical transport engineer
+
+Work history
+05/2020 - now: Optical Transmission Engineer at Red River Telecom JSC
+  + Operate DWDM backbone North - South (Nokia, Huawei)
+  + Fix fiber cuts together with field team
+08/2018 - 04/2020: Network Engineer at Thang Long ISP
+  + Configure Cisco and Juniper devices
+
+Education
+2013 - 2018: Hanoi University of Science and Technology, Engineer's degree in Electronics and Telecommunications
+
+Certificates: CCNA Routing and Switching
