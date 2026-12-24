@@ -433,3 +433,31 @@ def test_job_title(text, title):
 
 def test_a_typed_title_wins(client):
     assert client.post("/api/jobs", data={"text": PASTED, "title": " DC Engineer "}).json()["title"] == "DC Engineer"
+
+
+def test_the_job_description_is_kept(client):
+    job = client.post("/api/jobs", data={"text": PASTED}).json()
+    path = f"/api/jobs/{job['id']}"
+    boss = person(client, "Boss", "viewer")
+    assert client.get(path).json()["job"]["description"] == boss.get(path).json()["job"]["description"] == PASTED.strip()
+    assert client.post(path + "/copy").json()["description"] == PASTED.strip()
+    change = lambda **what: client.put(path, json={"title": "DC", "criteria": [], "off": [], "positions": 1, "hired": 0, **what})
+    change()  # a change of something else keeps the text
+    assert client.get(path).json()["job"]["description"] == PASTED.strip() and client.get(path).json()["job"]["criteria"] == []
+    change(description="Buyer\nRequirements\nExcel\nSAP", read_again=True)
+    job = client.get(path).json()["job"]
+    assert job["description"].startswith("Buyer") and [c["label"] for c in job["criteria"]] == ["Excel", "SAP"]
+    assert "description" not in client.get("/api/state").json()["jobs"][0]
+
+
+def test_a_database_without_descriptions_still_opens(client):
+    from app import server
+    with server.closing(server.db()) as con, con:
+        con.execute("ALTER TABLE jobs DROP COLUMN description")
+    server.start()
+    assert client.get(f"/api/jobs/{client.job}").json()["job"]["description"] == ""
+
+
+def test_one_word_is_one_need():
+    labels = lambda text: [rules.understand(c["text"])["label"] for c in rules.suggest("Buyer\nRequirements\n" + text)["criteria"]]
+    assert labels("SAP") == ["SAP"] and labels("ERP systems") == ["ERP"]

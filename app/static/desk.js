@@ -201,6 +201,7 @@ function one() {
       h("p.verdict", {}, p.verdict),
       !p.text && h("p", {}, h("a.btn", {href: `/api/resumes/${p.id}/file`, target: "_blank", rel: "noopener", "data-name": p.file, style: "display:inline-block;text-decoration:none"}, "Open the file")),
       own.length > 0 && h("ul.needs", {}, own.map(c => need(p, c))),
+      job.description && h("p", {}, h("button.link", {onclick: jobText}, "Read the job description")),
       ask.length > 0 && (p.tier === "maybe" || p.decision === "ask") && h("div.sticky", {}, h("h3", {}, `Ask ${p.name.split(" ")[0]}`), h("ul", {}, ask.slice(0, 4).map(q => h("li", {}, q))),
         h("button.link", {onclick: async e => { await navigator.clipboard.writeText(ask.join("\n")); e.target.textContent = "Copied" }}, "Copy the questions")),
       !looks && !localStorage.taught && p.text && p.tier !== "maybe" && p.decision !== "ask" && h("p", {}, h("span.pen", {}, "Try this:"), " mark any words in the resume to teach me what they mean."),
@@ -251,6 +252,8 @@ function all() {
   const wish = h("section.wish", {},
     job.filled && h("p", {style: "font-size:18px;margin-bottom:16px"}, `This job is in the archive. ${job.filled_by} marked it as filled on ${job.filled}. `, h("button.link", {onclick: guard(async () => { await fill(false); await refresh() })}, "Open again")),
     h("p.say", {}, "We look for someone with ", zone("must"), (some("nice") || !looks && !job.filled) && [" and it helps to have ", zone("nice")]),
+    job.description ? h("button.jobbox", {onclick: jobText}, h("b", {}, "Job description"), h("span", {}, job.description), h("u", {}, mayEdit() ? "Read or change it" : "Read it"))
+      : mayEdit() && h("p", {style: "margin-top:16px"}, h("button.link", {onclick: jobText}, "Add the job description")),
     !looks && !job.filled && [h("div.rules", {}, h("span", {}, "Always checked:"), Object.entries(rules).map(([k, v]) => h("label", {}, h("input", {type: "checkbox", checked: !job.off.includes(k), onchange: e => saveJob({off: e.target.checked ? job.off.filter(x => x !== k) : [...job.off, k]})}), v)),
         h("button.link", {onclick: companyRules}, "Change these rules"), h("button.link", {onclick: jobSettings}, "Positions and settings")),
       h("form.asking", {id: "ask", onsubmit: guard(asking)}, h("input", {id: "say", autocomplete: "off", "aria-label": "Ask or change something", placeholder: "Ask me: who has SAP? why 4? add Mandarin"}), h("button.btn", {}, "Ask"))],
@@ -278,6 +281,20 @@ async function asking(e) {
   if (r.download) location.href = `/api/jobs/${job.id}/excel`
 }
 const saveJob = guard(async change => { await api("jobs/" + job.id, "PUT", {title: job.title, criteria: job.criteria, off: job.off, positions: job.positions, hired: job.hired, ...change}); await refresh() })
+
+// ---------- the job description ----------
+const mayEdit = () => !looks && !job.filled
+function jobText() {
+  const text = h("textarea", {id: "jx", value: job.description, placeholder: "Paste the job description here."})
+  const save = again => async () => {
+    if (again && !text.value.trim()) throw new Error("Please paste the job description first.")
+    await api("jobs/" + job.id, "PUT", {title: job.title, criteria: job.criteria, off: job.off, positions: job.positions, hired: job.hired, description: text.value, read_again: again})
+    await refresh(); close(); tell(again ? "I read the requirements again. Look at them under Everyone." : "The job description is saved.")
+  }
+  if (!mayEdit()) return box(h("h2", {}, "Job description"), h("p", {}, job.title), h("div.jobtext", {tabIndex: 0}, job.description), h("div.foot", {}, h("button.btn", {onclick: close}, "Close")))
+  box(h("h2", {}, "Job description"), h("p", {}, job.title), h("label.f", {htmlFor: "jx"}, "Everyone in HR and management can read this"), text,
+    foot("Save", save(false), h("button.btn.pale.away", {title: "This replaces the present requirements", onclick: guard(save(true))}, "Save and read the requirements again")))
+}
 
 // ---------- teach: mark words in the resume ----------
 document.addEventListener("pointerup", () => setTimeout(() => {

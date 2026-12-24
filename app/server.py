@@ -61,7 +61,7 @@ def start() -> None:
         con.executescript(login.TABLES + outlook.TABLES + """
             CREATE TABLE IF NOT EXISTS jobs(id INTEGER PRIMARY KEY, title TEXT, criteria TEXT, off TEXT DEFAULT '[]', folder TEXT UNIQUE,
                 creator INTEGER REFERENCES users(id) ON DELETE SET NULL, filled TEXT, filled_by TEXT,
-                positions INTEGER DEFAULT 1, hired INTEGER DEFAULT 0, created TEXT);
+                positions INTEGER DEFAULT 1, hired INTEGER DEFAULT 0, created TEXT, description TEXT DEFAULT '');
             CREATE TABLE IF NOT EXISTS resumes(id INTEGER PRIMARY KEY, job INTEGER REFERENCES jobs(id) ON DELETE CASCADE,
                 owner INTEGER REFERENCES users(id) ON DELETE CASCADE, filename TEXT, sha TEXT, received TEXT, text TEXT, starts TEXT, vectors BLOB,
                 decision TEXT, decided TEXT, said TEXT, origin TEXT, removed INTEGER DEFAULT 0, UNIQUE(job, owner, sha));
@@ -71,6 +71,8 @@ def start() -> None:
             CREATE TABLE IF NOT EXISTS settings(name TEXT PRIMARY KEY, value TEXT);""")
         if "mail" not in {c["name"] for c in con.execute("PRAGMA table_info(users)")}:  # a database from an earlier version
             con.execute("ALTER TABLE users ADD COLUMN mail INTEGER DEFAULT 0")
+        if "description" not in {c["name"] for c in con.execute("PRAGMA table_info(jobs)")}:
+            con.execute("ALTER TABLE jobs ADD COLUMN description TEXT DEFAULT ''")
         have = {c["name"] for c in con.execute("PRAGMA table_info(resumes)")}
         for column in {"decision", "decided", "said", "origin"} - have:
             con.execute(f"ALTER TABLE resumes ADD COLUMN {column} TEXT")
@@ -112,13 +114,13 @@ def get_job(con, job_id: int) -> dict:
     return {**dict(row), "criteria": json.loads(row["criteria"]), "off": json.loads(row["off"])}
 
 
-def add_job(con, title: str, criteria: list, off: list, positions: int, user: dict) -> int:
+def add_job(con, title: str, criteria: list, off: list, positions: int, user: dict, description: str) -> int:
     folder = re.sub(r"[^\w\- ]", "", title).strip() or "job"
     if con.execute("SELECT 1 FROM jobs WHERE folder = ?", (folder,)).fetchone():
         folder += f" {con.execute('SELECT coalesce(max(id), 0) + 1 FROM jobs').fetchone()[0]}"
     (INBOX / folder).mkdir(exist_ok=True)
-    return con.execute("INSERT INTO jobs(title, criteria, off, folder, creator, positions, created) VALUES (?,?,?,?,?,?,?)",
-                       (title, json.dumps(criteria), json.dumps(off), folder, user["id"], count_positions(positions, 0)[0], datetime.now().date().isoformat())).lastrowid
+    return con.execute("INSERT INTO jobs(title, criteria, off, folder, creator, positions, created, description) VALUES (?,?,?,?,?,?,?,?)",
+                       (title, json.dumps(criteria), json.dumps(off), folder, user["id"], count_positions(positions, 0)[0], datetime.now().date().isoformat(), description)).lastrowid
 
 
 def count_positions(positions: int, hired: int) -> tuple[int, int]:
@@ -136,8 +138,8 @@ def open_job(con, job_id: int) -> dict:
 
 
 def save_job(con, job: dict) -> None:
-    con.execute("UPDATE jobs SET title = ?, criteria = ?, off = ?, positions = ?, hired = ? WHERE id = ?",
-                (job["title"], json.dumps(job["criteria"]), json.dumps(job["off"]), *count_positions(job["positions"], job["hired"]), job["id"]))
+    con.execute("UPDATE jobs SET title = ?, criteria = ?, off = ?, positions = ?, hired = ?, description = ? WHERE id = ?",
+                (job["title"], json.dumps(job["criteria"]), json.dumps(job["off"]), *count_positions(job["positions"], job["hired"]), job["description"], job["id"]))
 
 
 def own_resume(con, resume_id: int, user: dict) -> sqlite3.Row:
@@ -447,6 +449,7 @@ def all_jobs(con) -> list[dict]:
     today, jobs = datetime.now().date(), []
     for row in con.execute("SELECT id FROM jobs ORDER BY filled IS NOT NULL, id DESC").fetchall():
         job = get_job(con, row["id"])
+        del job["description"]  # long, and the list does not show it
         job["received"], job["listed"] = con.execute("SELECT count(*), coalesce(sum(decision = 'shortlist'), 0) FROM resumes WHERE job = ? AND NOT removed", (job["id"],)).fetchone()
         job["days"] = ((datetime.fromisoformat(job["filled"]).date() if job["filled"] else today) - datetime.fromisoformat(job["created"]).date()).days
         jobs.append(job)
@@ -495,14 +498,14 @@ def new_job(request: Request, text: str = Form(""), title: str = Form(""), posit
     with closing(db()) as con, con:
         user = me(request, con)
         job = rules.suggest(text)
-        return get_job(con, add_job(con, title.strip()[:80] or job["title"], job["criteria"], [], positions, user))
+        return get_job(con, add_job(con, title.strip()[:80] or job["title"], job["criteria"], [], positions, user, text.strip()))
 
 
 @app.post("/api/jobs/{job_id}/copy")
 def copy_job(job_id: int, request: Request):
     with closing(db()) as con, con:
         job = get_job(con, job_id)
-        return get_job(con, add_job(con, f"{job['title']} (copy)", job["criteria"], job["off"], job["positions"], request.state.user))
+        return get_job(con, add_job(con, f"{job['title']} (copy)", job["criteria"], job["off"], job["positions"], request.state.user, job["description"]))
 
 
 @app.get("/api/jobs/{job_id}")
@@ -530,6 +533,8 @@ class JobChange(BaseModel):
     off: list[str]
     positions: int
     hired: int
+    description: str | None = None
+    read_again: bool = False  # take the requirements from the description
 
 
 @app.put("/api/jobs/{job_id}")
@@ -541,7 +546,10 @@ def change_job(job_id: int, body: JobChange, request: Request):
         for c in body.criteria:
             for text in rules.split_requirements(c["text"]) if c.get("new") else [c["text"]]:
                 criteria.append({"group": "nice" if c["group"] == "nice" else "must", "text": text})
-        save_job(con, {**job, "title": body.title.strip() or job["title"], "criteria": criteria, "off": body.off, "positions": body.positions, "hired": body.hired})
+        description = job["description"] if body.description is None else body.description.strip()
+        if body.read_again:
+            criteria = rules.suggest(description)["criteria"]
+        save_job(con, {**job, "title": body.title.strip() or job["title"], "criteria": criteria, "off": body.off, "positions": body.positions, "hired": body.hired, "description": description})
     return {"ok": True}
 
 

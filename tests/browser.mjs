@@ -58,11 +58,18 @@ try {
   await p.click("text=Change these rules"); ok("company rules are saved", await p.isChecked(".pick label:has-text('China') input") && await p.inputValue("#edu") === "3"); await p.selectOption("#edu", "2"); await p.click("dialog .go"); await shut(p)
   await p.click("text=Positions and settings"); await type(p, "#jt", "Senior Buyer"); await type(p, "#jp", "4"); await type(p, "#jh", "1"); await p.click("dialog .go"); await shut(p); ok("rename a job", await p.innerText("#top h1") === "Senior Buyer")
 
+  // the job description: see it, change it, read it again
+  ok("the job description is on the page", (await p.innerText(".jobbox span")).includes("must have Excel and procurement"))
+  await p.click(".jobbox"); await type(p, "#jx", "Buyer needs Excel, procurement and Payroll"); await p.click("dialog .go"); await shut(p); ok("change the job description", (await p.innerText(".jobbox span")).includes("Payroll") && !(await p.innerText(".zone >> nth=0")).includes("Payroll"))
+  await p.click(".jobbox"); await p.click("#jx"); await p.keyboard.press("ControlOrMeta+A"); for (const line of ["Buyer", "Requirements", "Excel", "Procurement", "Nice to have", "Mandarin"]) { await p.keyboard.type(line); await p.keyboard.press("Enter") }
+  await p.click("dialog >> text=Save and read the requirements again"); await shut(p); ok("read the requirements again", /Excel[\s\S]*Procurement/.test(await p.innerText(".zone >> nth=0")) && (await p.innerText(".zone >> nth=1")).includes("Mandarin"))
+
   // resumes: choose, read, decide
   const [chooser] = await Promise.all([p.waitForEvent("filechooser"), p.click("text=Choose files")]); await chooser.setFiles(readdirSync(join(dir, "cv")).map(f => join(dir, "cv", f)))
   await p.waitForSelector(".review", {timeout: 15000}); await settle(p); ok("9 resumes arrive", await p.locator(".strip button").count() === 9)
   const first = await p.innerText("#name")
   await p.click(".need >> nth=0 >> button"); ok("open a reason", await p.isVisible(".need .more"))
+  await p.click("text=Read the job description"); ok("job description beside a resume", (await p.inputValue("#jx")).startsWith("Buyer")); await p.click("dialog >> text=Cancel"); await shut(p)
   await p.click(".about summary"); ok("open the details", await has(p, "How the score is made"))
   await p.keyboard.press("ArrowRight"); await settle(p); ok("arrow key: next person", await p.innerText("#name") !== first); await p.keyboard.press("ArrowLeft"); await settle(p)
   await p.keyboard.press("s"); await p.waitForFunction(f => document.querySelector("#name")?.innerText !== f, first); await settle(p); ok("key S: shortlist", (await p.innerText("#toast")).includes("shortlist"))
@@ -98,7 +105,7 @@ try {
   // management, on a phone
   const g = await visitor({width: 390, height: 844}); await type(g, "#email", "grace@example.com"); await type(g, "#password", "other-password"); await g.keyboard.press("Enter"); await g.waitForSelector("#po"); await type(g, "#po", "other-password"); await type(g, "#pn", secret); await g.click("dialog .go"); await g.waitForSelector(".hero"); await settle(g)
   ok("management starts with the people to meet", (await g.innerText(".hero h1")).includes("1 person to meet"))
-  await g.click(".hero .btn"); await g.waitForSelector(".review"); ok("management opens the shortlist", !await g.isVisible("text=Not now")); ok("the phone page is not too wide", await g.evaluate(() => document.documentElement.scrollWidth) === 390)
+  await g.click(".hero .btn"); await g.waitForSelector(".review"); ok("management opens the shortlist", !await g.isVisible("text=Not now")); await g.click("text=Read the job description"); ok("management reads the job description", (await g.innerText(".jobtext")).includes("Procurement") && !await g.isVisible("#jx")); await g.click("dialog >> text=Close"); ok("the phone page is not too wide", await g.evaluate(() => document.documentElement.scrollWidth) === 390)
 } catch (e) { faults.push("stopped: " + e.message.split("\n").slice(0, 3).join(" ")); console.log("STOPPED", e.message.slice(0, 400)) }
 await browser.close(); server.kill()
 if (/Traceback/.test(log)) faults.push("server error: " + log.slice(log.indexOf("Traceback"), 1500))

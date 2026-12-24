@@ -473,7 +473,8 @@ def suggest(text: str) -> dict:
             if find([lang, *names], rest):
                 add(group, lang)
         for name, terms in words_in_use.get().items():
-            if name not in _VAGUE and find([name, *[t for t in terms if t[0] != "~"]], rest):
+            hits = {m.group().lower() for m in find([name, *[t for t in terms if t[0] != "~"]], rest)} if name not in _VAGUE else set()
+            if hits - {other.lower() for other in words_in_use.get() if other != name}:  # "SAP" is a need of its own, so it does not also add "ERP"
                 add(group, name)
     must, nice = [c for c in out if c["group"] == "must"], [c for c in out if c["group"] == "nice"]
     return {"title": title, "criteria": must[:9] + nice[:9]}
