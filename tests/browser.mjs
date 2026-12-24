@@ -79,7 +79,7 @@ try {
   await p.click("text=Compare 1 and 2"); await p.waitForSelector(".versus"); ok("compare", true); await p.click(".answer button"); await p.waitForSelector(".versus", {state: "detached"})
   await p.click("text=Top 3"); await settle(p); ok("top 3", (await p.innerText(".answer")).includes("Best matches")); await p.click(".answer button"); await settle(p)
   const [file] = await Promise.all([p.waitForEvent("download"), p.click("a:has-text('Excel file')")]); ok("Excel file", file.suggestedFilename().endsWith(".xlsx"))
-  await p.click(".card >> nth=0"); await p.waitForSelector(".review"); ok("open a card", true)
+  await p.click(".card >> nth=0"); await p.waitForSelector(".review"); ok("open a card", true); await p.click(".choose button:has-text(\"Shortlist\")"); await p.waitForTimeout(700)
 
   // home, copy, archive
   await p.click(".home"); await p.waitForSelector(".jobs"); await p.goBack(); await p.waitForSelector(".review"); ok("Back button of the browser", true)
@@ -97,7 +97,8 @@ try {
 
   // management, on a phone
   const g = await visitor({width: 390, height: 844}); await type(g, "#email", "grace@example.com"); await type(g, "#password", "other-password"); await g.keyboard.press("Enter"); await g.waitForSelector("#po"); await type(g, "#po", "other-password"); await type(g, "#pn", secret); await g.click("dialog .go"); await g.waitForSelector(".hero"); await settle(g)
-  await g.click(".hero .btn"); await g.waitForSelector(".review"); ok("management opens the shortlist", !await g.isVisible("text=Not now"))
+  ok("management starts with the people to meet", (await g.innerText(".hero h1")).includes("1 person to meet"))
+  await g.click(".hero .btn"); await g.waitForSelector(".review"); ok("management opens the shortlist", !await g.isVisible("text=Not now")); ok("the phone page is not too wide", await g.evaluate(() => document.documentElement.scrollWidth) === 390)
 } catch (e) { faults.push("stopped: " + e.message.split("\n").slice(0, 3).join(" ")); console.log("STOPPED", e.message.slice(0, 400)) }
 await browser.close(); server.kill()
 if (/Traceback/.test(log)) faults.push("server error: " + log.slice(log.indexOf("Traceback"), 1500))
