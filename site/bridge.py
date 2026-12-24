@@ -15,7 +15,7 @@ from pathlib import Path
 
 ROUTES = []
 # The page belongs to one person, so there is no sign-in here.
-REQUEST = types.SimpleNamespace(state=types.SimpleNamespace(user={"id": 1, "name": "Demo", "role": "admin", "demo": True, "temporary": 0}))
+REQUEST = types.SimpleNamespace(state=types.SimpleNamespace(user={"id": 1, "name": "Demo", "role": "admin", "demo": True, "temporary": 0, "mail": 0}))
 
 
 class HTTPException(Exception):
@@ -90,7 +90,7 @@ def _module(name, **parts):
 
 
 _module("fastapi", FastAPI=FastAPI, HTTPException=HTTPException, UploadFile=UploadFile, Request=object, File=lambda x: x, Form=lambda x: x)
-_module("fastapi.responses", FileResponse=FileResponse, JSONResponse=Response, Response=Response)
+_module("fastapi.responses", FileResponse=FileResponse, JSONResponse=Response, RedirectResponse=Response, Response=Response)
 _module("fastapi.staticfiles", StaticFiles=lambda **_: None)
 _module("pydantic", BaseModel=BaseModel)
 _module("pypdfium2", PdfDocument=PdfDocument)

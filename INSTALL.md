@@ -40,6 +40,7 @@ This guide is for the IT administrator. The app needs one small server.
 |---|---|
 | HR, and adds people | Works as HR. Adds and removes people. |
 | HR | Sees and changes all jobs. Sees only their own resumes and results. |
+| May connect Outlook (a check box, for HR people) | Connects a mailbox, so that resumes come by themselves. It is off until you switch it on. |
 | Sees the shortlist only | Follows the open positions. Sees only the people that HR sent to the shortlist. Changes nothing. |
 
 ## Add the app to Microsoft Teams
@@ -56,6 +57,56 @@ This guide is for the IT administrator. The app needs one small server.
 
 People sign in with their app password. Sign-in with the Microsoft account is not built yet.
 Safari can block the sign-in inside Teams on the web. Use the Teams desktop app, Edge or Chrome.
+
+## Connect Outlook
+
+HR people can let the app take resumes out of one Outlook folder. The app can only read mail. It cannot send, change or delete it.
+
+### 1. Register the app at Microsoft (one time, IT administrator)
+
+1. Open https://entra.microsoft.com. Go to **App registrations**, then **New registration**.
+2. Name: `Resume desk`. Account type: **this organizational directory only**.
+3. Redirect URI: select **Web**. Type the address of the app, then `/api/outlook/back`:
+   - On the server: `https://hr.example.com/api/outlook/back`
+   - For a test on your own computer: `http://localhost:8000/api/outlook/back`
+4. Copy the **Application (client) ID** and the **Directory (tenant) ID**.
+5. Go to **Certificates & secrets**. Make a **New client secret** and copy its **Value** at once. Microsoft shows it only one time.
+6. Go to **API permissions**, **Add a permission**, **Microsoft Graph**, **Delegated permissions**. Add `Mail.Read`. For a shared mailbox, also add `Mail.Read.Shared`.
+7. If your company does not let people give permissions themselves, click **Grant admin consent**.
+
+**Caution:** Use **Delegated** permissions, not **Application** permissions. Application permissions can open every mailbox in the company.
+
+### 2. Tell the app
+
+Add these lines to the file `.env`, then start the app again:
+
+```
+HR_MS_TENANT=the directory ID
+HR_MS_CLIENT_ID=the client ID
+HR_MS_SECRET=the secret value
+```
+
+The secret has an end date. Make a new one before that date, or the mail reading stops.
+
+To test with a personal outlook.com account, register the app for **any organizational directory and personal Microsoft accounts**, and use `HR_MS_TENANT=common`.
+
+### 3. Allow people
+
+1. Click your name, then **People who can sign in**.
+2. Select **May connect Outlook** for each person who needs it. If you clear it, the app forgets that mailbox at once.
+3. That person clicks their name, then **Outlook**, signs in at Microsoft, and chooses a folder.
+
+In Outlook, make a rule that moves the emails from the job portals to one folder, for example `Resumes`. The app then never reads other mail.
+
+### What happens with each file
+
+| The file | What the app does |
+|---|---|
+| A resume, and the email names an open job | Puts it on the desk for that job |
+| A resume, but the job is not clear | Asks you on the home page |
+| Not a resume, or another file type | Does not keep it. It is in the list "files that I did not use" |
+
+The app reads attachments only. If a portal sends a link and no file, set the portal to send the resume, or download the file.
 
 ## Daily resumes from a folder
 

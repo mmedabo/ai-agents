@@ -1,0 +1,221 @@
+"""Take resumes out of a person's Outlook mailbox, with the permission of that person.
+
+The person signs in on the page of Microsoft. The app gets a permission to read mail, never the password.
+It reads one folder, and only messages with attachments. It never sends, changes or deletes mail.
+"""
+import base64
+import hashlib
+import json
+import os
+import re
+import secrets
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime, timedelta, timezone
+
+CLIENT, SECRET = os.environ.get("HR_MS_CLIENT_ID", ""), os.environ.get("HR_MS_SECRET", "")
+TENANT = os.environ.get("HR_MS_TENANT", "")
+LOGIN, GRAPH = "https://login.microsoftonline.com", "https://graph.microsoft.com/v1.0"
+FILES = {".pdf", ".docx", ".doc"}
+MOST = 200  # messages in one check; the next check continues
+
+# The token is useless without HR_MS_SECRET, and that is not in the database.
+TABLES = """
+    CREATE TABLE IF NOT EXISTS outlook(user INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, address TEXT, shared TEXT, token TEXT,
+        folder TEXT, folder_name TEXT, begin TEXT, since TEXT, checked TEXT, problem TEXT);
+    CREATE TABLE IF NOT EXISTS mail_seen(user INTEGER REFERENCES users(id) ON DELETE CASCADE, message TEXT, PRIMARY KEY(user, message));"""
+
+_waiting: dict[str, dict] = {}  # sign-ins that started, by state
+_access: dict[int, tuple[str, float]] = {}
+_busy = threading.Lock()
+
+
+class Problem(Exception):
+    """The text is safe to show to the person. again: the person must connect again."""
+
+    def __init__(self, text: str, again: bool = False):
+        super().__init__(text)
+        self.again = again
+
+
+def ready() -> bool:
+    return bool(CLIENT and SECRET and TENANT)
+
+
+def _send(url: str, token: str = "", form: dict | None = None) -> bytes:
+    headers = {"Prefer": 'IdType="ImmutableId"'} | ({"Authorization": f"Bearer {token}"} if token else {})
+    request = urllib.request.Request(url, urllib.parse.urlencode(form).encode() if form else None, headers)
+    try:
+        with urllib.request.urlopen(request, timeout=30) as r:
+            return r.read()
+    except urllib.error.HTTPError as e:
+        if form:
+            reason = json.loads(e.read() or b"{}").get("error", "")
+            if reason not in ("invalid_grant", "interaction_required", "consent_required"):
+                raise Problem("The Outlook setup of this app is not correct. Please tell your IT administrator.") from None
+        if form or e.code == 401:
+            raise Problem("Microsoft ended the connection. Please connect Outlook again.", again=True) from None
+        if e.code in (403, 404):
+            raise Problem("Outlook does not let me read this mailbox or folder. Choose another folder, or ask your IT administrator.") from None
+        raise Problem("Outlook is busy. I will try again.") from None
+    except OSError:
+        raise Problem("I cannot reach Outlook. I will try again.") from None
+
+
+# ---------- sign in at Microsoft ----------
+
+def _scope(shared: str) -> str:
+    return "openid profile offline_access " + ("Mail.Read.Shared" if shared else "Mail.Read")
+
+
+def start(user_id: int, back: str, shared: str, days: int) -> str:
+    """The address of the sign-in page. finish() accepts the answer one time, and only for the same person."""
+    for old in [s for s, w in _waiting.items() if w["until"] < time.time()]:
+        del _waiting[old]
+    state, proof = secrets.token_urlsafe(32), secrets.token_urlsafe(48)
+    _waiting[state] = {"user": user_id, "proof": proof, "back": back, "shared": shared, "days": days, "until": time.time() + 600}
+    return f"{LOGIN}/{TENANT}/oauth2/v2.0/authorize?" + urllib.parse.urlencode({
+        "client_id": CLIENT, "response_type": "code", "redirect_uri": back, "scope": _scope(shared), "state": state, "prompt": "select_account",
+        "code_challenge": base64.urlsafe_b64encode(hashlib.sha256(proof.encode()).digest()).rstrip(b"=").decode(), "code_challenge_method": "S256"})
+
+
+def _token(form: dict, shared: str) -> dict:
+    return json.loads(_send(f"{LOGIN}/{TENANT}/oauth2/v2.0/token", form={"client_id": CLIENT, "client_secret": SECRET, "scope": _scope(shared), **form}))
+
+
+def finish(con, user_id: int, state: str, code: str) -> None:
+    w = _waiting.pop(state, None)
+    if not w or w["user"] != user_id or w["until"] < time.time():
+        raise Problem("This sign-in is too old, or it belongs to another person. Please try again.")
+    if not code:
+        raise Problem("You did not give the permission, so I did not connect.")
+    t = _token({"grant_type": "authorization_code", "code": code, "redirect_uri": w["back"], "code_verifier": w["proof"]}, w["shared"])
+    body = t["id_token"].split(".")[1]  # it comes directly from Microsoft, so the signature needs no check
+    address = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4))).get("preferred_username", "")
+    since = (datetime.now(timezone.utc) - timedelta(days=w["days"])).strftime("%Y-%m-%dT%H:%M:%SZ")
+    disconnect(con, user_id)
+    con.execute("INSERT INTO outlook(user, address, shared, token, begin, since) VALUES (?,?,?,?,?,?)", (user_id, address, w["shared"], t["refresh_token"], since, since))
+    _access[user_id] = t["access_token"], time.time() + t["expires_in"] - 120
+
+
+def disconnect(con, user_id: int) -> None:
+    _access.pop(user_id, None)
+    con.execute("DELETE FROM outlook WHERE user = ?", (user_id,))
+
+
+def _fresh(con, box) -> str:
+    token, until = _access.get(box["user"], ("", 0))
+    if until > time.time():
+        return token
+    if not box["token"]:
+        raise Problem("Please connect Outlook again.", again=True)
+    t = _token({"grant_type": "refresh_token", "refresh_token": box["token"]}, box["shared"])
+    with con:
+        con.execute("UPDATE outlook SET token = ? WHERE user = ?", (t.get("refresh_token", box["token"]), box["user"]))
+    _access[box["user"]] = t["access_token"], time.time() + t["expires_in"] - 120
+    return t["access_token"]
+
+
+# ---------- read ----------
+
+def _box(con, user_id: int):
+    box = con.execute("SELECT * FROM outlook WHERE user = ?", (user_id,)).fetchone()
+    if not box:
+        raise Problem("Outlook is not connected.")
+    return box, GRAPH + (f"/users/{urllib.parse.quote(box['shared'])}" if box["shared"] else "/me")
+
+
+def _list(url: str, token: str):
+    while url:
+        page = json.loads(_send(url, token))
+        yield from page["value"]
+        url = page.get("@odata.nextLink", "")
+        if url and not url.startswith(GRAPH + "/"):
+            return
+
+
+def folders(con, user_id: int) -> list[dict]:
+    box, base = _box(con, user_id)
+    token, pick = _fresh(con, box), "?$top=100&$select=id,displayName"
+    inside = [{"id": f["id"], "name": "Inbox / " + f["displayName"]} for f in _list(f"{base}/mailFolders/inbox/childFolders{pick}", token)]
+    return [{"id": "inbox", "name": "Inbox"}, *inside, *({"id": f["id"], "name": f["displayName"]} for f in _list(f"{base}/mailFolders{pick}", token) if f["displayName"] != "Inbox")]
+
+
+def check(con, user_id: int, keep) -> None:
+    """Give each new attachment to keep(message, file name, data). data is None for a file that the app does not read."""
+    if not _busy.acquire(timeout=60):
+        raise Problem("I am reading mail now. Please try again in a minute.")
+    try:
+        box, base = _box(con, user_id)
+        if not box["folder"]:
+            raise Problem("Please choose a folder first.")
+        try:
+            _read(con, box, base, keep)
+            problem = None
+        except Problem as e:
+            problem = str(e)
+            if e.again:
+                with con:
+                    con.execute("UPDATE outlook SET token = NULL WHERE user = ?", (user_id,))
+        with con:
+            con.execute("UPDATE outlook SET checked = ?, problem = ? WHERE user = ?", (datetime.now().isoformat(timespec="seconds"), problem, user_id))
+    finally:
+        _busy.release()
+
+
+def _read(con, box, base: str, keep) -> None:
+    token = _fresh(con, box)
+    query = urllib.parse.urlencode({  # Graph wants the sort field first in the filter
+        "$filter": f"receivedDateTime ge {box['since']} and hasAttachments eq true", "$orderby": "receivedDateTime", "$top": 50,
+        "$select": "id,subject,from,receivedDateTime,bodyPreview,webLink"}, quote_via=urllib.parse.quote)
+    new = 0
+    for m in _list(f"{base}/mailFolders/{urllib.parse.quote(box['folder'])}/messages?{query}", token):
+        if con.execute("SELECT 1 FROM mail_seen WHERE user = ? AND message = ?", (box["user"], m["id"])).fetchone():
+            continue
+        where = f"{base}/messages/{urllib.parse.quote(m['id'])}/attachments"
+        found = []
+        for a in _list(where + "?$select=id,name,size,isInline", token):
+            if a.get("isInline") or not a.get("@odata.type", "").endswith("fileAttachment"):
+                continue
+            name = re.sub(r"[\x00-\x1f/\\]", "_", a.get("name") or "file")
+            wanted = os.path.splitext(name)[1].lower() in FILES and a.get("size", 0) <= 15 * 1024 * 1024
+            found.append((name, _send(f"{where}/{urllib.parse.quote(a['id'])}/$value", token) if wanted else None))
+        sender = (m.get("from") or {}).get("emailAddress", {})
+        message = {"subject": m.get("subject") or "", "preview": m.get("bodyPreview") or "", "link": m.get("webLink") or "", "date": m["receivedDateTime"],
+                   "sender": sender.get("name") or sender.get("address") or "Unknown"}
+        with con:  # all files of one message, or none
+            for name, data in found:
+                keep(message, name, data)
+            con.execute("INSERT INTO mail_seen VALUES (?,?)", (box["user"], m["id"]))
+            con.execute("UPDATE outlook SET since = ? WHERE user = ? AND folder = ?", (m["receivedDateTime"], box["user"], box["folder"]))
+        new += 1
+        if new == MOST:
+            return
+
+
+# ---------- which job, and is it a resume ----------
+
+def looks_like_resume(resume) -> bool:
+    parts = {line.section for line in resume.lines} & {"experience", "education", "skills", "languages", "summary"}
+    return len(parts) >= 2 or bool(resume.jobs and re.search(r"@|\+\d{2}|\b\d{8}\b", resume.text))
+
+
+def find_job(jobs: list[dict], *texts: str) -> int | None:
+    """The open job that a text names. None when no job fits, or when two fit equally well."""
+    words = lambda t: re.findall(r"\w+", t.lower())
+    for text in texts:
+        plain, have, points = " ".join(words(text)), set(words(text)), []
+        for job in jobs:
+            title = words(job["title"])
+            hits = sum(w in have for w in title)
+            if title and " ".join(title) in plain:
+                points.append((2, len(title), job["id"]))
+            elif len(title) > 1 and hits >= 2 and hits / len(title) > .6:
+                points.append((1, 0, job["id"]))  # part of the title: enough only when no other job fits too
+        points.sort(reverse=True)
+        if points and (len(points) == 1 or points[0][:2] > points[1][:2]):
+            return points[0][2]
+    return None

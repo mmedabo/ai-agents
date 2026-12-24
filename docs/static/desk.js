@@ -53,6 +53,8 @@ async function arrive() {
 async function refresh() {
   S = await api("state")
   looks = S.me.role === "viewer"
+  const mail = location.hash.match(/^#outlook-?(.*)$/)  // back from the sign-in page of Microsoft
+  if (mail) { history.replaceState(null, "", "#home"); setTimeout(guard(async () => { await mailbox(); if (mail[1]) fail(new Error(decodeURIComponent(mail[1]))) })) }
   const at = location.hash.match(/^#job-(\d+)(-all)?$/), found = at && S.jobs.find(j => j.id === +at[1])
   next = null
   if (found) {
@@ -131,14 +133,25 @@ function home() {
     : [looks ? "Nobody to meet now." : "Your desk is clear.", looks ? `${plural(free, "position is", "positions are")} open. HR sends people here.` : "New resumes show here by themselves."]
   const pile = Math.min(waiting, 7), lean = [[9, 7, 3], [-8, 10, -4], [12, 14, 5.5], [-11, 4, -6.5], [5, 18, 2], [-4, 20, -2.5]]
   return [h("section.hero", {}, h("div", {}, h("h1", {}, big), h("p", {}, `${hello} ${small}`), h("div.row", {},
-      next ? h("button.btn.big", {onclick: start}, looks ? "Meet them" : `Start with ${next.job.title}`) : !looks && h("button.btn.big", {onclick: newJob}, S.jobs.length ? "New job" : "Add your first job"))),
+      next ? h("button.btn.big", {onclick: start}, looks ? "Meet them" : `Start with ${next.job.title}`) : !looks && h("button.btn.big", {onclick: newJob}, S.jobs.length ? "New job" : "Add your first job"),
+      !looks && S.outlook?.ready && !S.outlook.on && S.jobs.length > 0 && h("button.btn.big.quiet", {onclick: guard(mailbox)}, "Connect Outlook"))),
     next ? h("button.pile", {onclick: start, "aria-label": `Start with ${next.person.name}`}, lean.slice(0, pile - 1).reverse().map(([x, y, r]) => h("span.under", {style: `--x:${x}px;--y:${y}px;--r:${r}deg`})), h("div.sheet", {style: glide(next.person)}, paper(next.person))) : rest()),
-  S.jobs.length || !looks ? h("section.jobs", {}, h("div", {},
+  S.jobs.length || !looks ? h("section.jobs", {}, h("div", {}, S.loose?.length > 0 && sorting(now),
     h("div.titleline", {}, h("h2", {}, now.length ? `${plural(free, "chair")} to fill` : "Jobs"), now.length > 0 && h("a.link", {href: "/api/positions/excel", "data-name": "open-positions.xlsx"}, "Excel file of all positions")),
     h("div.grid", {}, now.map(jobCard), !looks && h("button.job.new", {onclick: newJob}, h("h3", {}, "New job"), h("span", {}, "One line is enough."))),
     S.week?.reviewed > 0 && h("p.foot-note", {}, `In the last 7 days you read ${plural(S.week.reviewed, "resume")}. ` + (S.week.differed ? `${S.week.differed === 1 ? "One time" : S.week.differed + " times"} you chose differently from me. If I missed something, mark the words in the resume and I will learn them.` : "Your choices and my results agreed each time.")),
     old.length > 0 && h("details.archive", {}, h("summary", {}, `Archive, ${plural(old.length, "job")}`), h("div.grid", {}, old.map(jobCard))))) : ""]
 }
+
+// Resumes that came by email, when the email did not name the job.
+function sorting(jobs) {
+  const put = (ids, job) => guard(async () => { await api("loose", "POST", {ids, job}); await refresh() })()
+  const pick = (ids, label) => h("select", {"aria-label": label, onchange: e => put(ids, +e.target.value)}, h("option", {value: "", selected: true, disabled: true}, label), jobs.map(j => h("option", {value: j.id}, j.title)))
+  const all = S.loose.map(f => f.id)
+  return h("section.loose", {}, h("div.titleline", {}, h("h2", {}, `Which job? ${plural(all.length, "resume")} from your email`), all.length > 1 && jobs.length > 0 && pick(all, "Put all in one job")),
+    S.loose.map(f => h("div.letter", {}, h("div", {}, h("b", {}, f.filename), h("span", {}, "From " + f.origin)), h("div.acts", {}, jobs.length > 0 && pick([f.id], "Choose the job"), mailLink(f), h("button.link", {onclick: () => put([f.id], null)}, "Not needed")))))
+}
+const mailLink = f => /^https:\/\//.test(f.link || "") && h("a.link", {href: f.link, target: "_blank", rel: "noopener"}, "Open the email")
 
 // ---------- one person at a time ----------
 // The resume with a highlighter stroke on each line that proves something.
@@ -188,6 +201,7 @@ function one() {
       !looks && !localStorage.taught && p.text && p.tier !== "maybe" && p.decision !== "ask" && h("p", {}, h("span.pen", {}, "Try this:"), " mark any words in the resume to teach me what they mean."),
       h("details.about", {}, h("summary", {}, "More about this person"),
         p.stands_out && h("p", {style: "margin-top:12px"}, p.stands_out),
+        p.origin && !looks && h("p", {style: "margin-top:12px"}, "Came by email from " + p.origin),
         !looks && firm.length > 0 && [h("h3", {}, "Company rules"), h("ul.needs", {}, firm.map(c => need(p, c)))],
         p.flags.length > 0 && [h("h3", {}, "Good to know"), h("ul", {}, p.flags.map(f => h("li", {}, f))), h("p", {}, "This does not change the result.")],
         p.breakdown.length > 0 && [h("h3", {}, "How the score is made"), h("table", {}, p.breakdown.map(b => h("tr", {}, h("td", {}, b.label), h("td", {}, `${b.points} of ${b.of}`)))), h("ul", {}, p.notes.map(n => h("li", {}, n)))],
@@ -371,9 +385,39 @@ const fill = filled => api(`jobs/${job.id}/filled`, "POST", {filled})
 // ---------- accounts ----------
 function myAccount() {
   box(h("h2", {}, S.me.name), h("p", {}, `${S.me.email} · ${ROLE[S.me.role]}`),
-    h("div.foot", {style: "justify-content:start"}, S.me.role === "admin" && h("button.btn.pale", {onclick: guard(everyone)}, "People who can sign in"),
+    h("div.foot", {style: "justify-content:start"}, S.me.mail && h("button.btn.pale", {onclick: guard(mailbox)}, "Outlook"), S.me.role === "admin" && h("button.btn.pale", {onclick: guard(everyone)}, "People who can sign in"),
       h("button.btn.pale", {onclick: () => ownPassword(false)}, "Change password"),
       h("button.btn", {onclick: guard(async () => { await api("logout", "POST"); gate(false) })}, "Sign out")))
+}
+async function mailbox() {
+  const m = await api("outlook"), b = m.box, end = h("button.btn.pale", {type: "button", onclick: close}, "Close")
+  if (!m.ready) return box(h("h2", {}, "Outlook"), h("p", {}, "The app can take resumes out of your email by itself. Your IT administrator must set this up one time. The file INSTALL.md shows how."), h("div.foot", {}, end))
+  if (!b?.connected) {
+    const shared = h("input", {id: "os", type: "email", placeholder: "careers@company.com"}), days = h("select", {id: "od"}, [[1, "Since yesterday"], [7, "The last 7 days"], [30, "The last 30 days"]].map(([v, t]) => h("option", {value: v, selected: v === 7}, t)))
+    return box(h("h2", {}, "Let the resumes come to you"), b?.problem && h("p.err", {}, b.problem),
+      h("p", {}, "Sign in at Microsoft. I can then read the attachments in one folder that you choose. I cannot send, change or delete an email, and I never see your password."),
+      h("label.f", {htmlFor: "od"}, "Start with the emails from"), days, h("label.f", {htmlFor: "os"}, "A shared mailbox, if you use one"), shared,
+      foot("Sign in at Microsoft", async () => {
+        if (self !== top) throw new Error("Microsoft does not allow this sign-in inside Teams. Open the app in your browser, connect Outlook there, then come back.")
+        location.href = (await api("outlook/connect", "POST", {shared: shared.value, days: +days.value})).url
+      }))
+  }
+  box(h("h2", {}, "Outlook"), h("p", {}, "Opening your folders…"))
+  const list = await api("outlook/folders").catch(e => { b.problem = e.message; return [] })
+  const folder = h("select", {id: "of"}, !b.folder && h("option", {value: "", selected: true, disabled: true}, "Choose a folder"), list.map(f => h("option", {value: f.id, selected: f.id === b.folder}, f.name)))
+  box(h("h2", {}, "Outlook"), h("p", {}, `Connected as ${b.address}${b.shared ? `, mailbox ${b.shared}` : ""}. `, b.checked && `Last look: ${b.checked.replace("T", " ").slice(0, 16)}.`), b.problem && h("p.err", {}, b.problem),
+    list.length > 0 && [h("label.f", {htmlFor: "of"}, "I read only this folder"), folder],
+    m.skipped.length > 0 && h("details", {style: "margin-top:20px"}, h("summary", {}, `${plural(m.skipped.length, "file")} that I did not use`), m.skipped.map(f => h("div.letter", {}, h("div", {}, h("b", {}, f.filename), h("span", {}, `${f.reason} From ${f.origin}`)), h("div.acts", {}, mailLink(f))))),
+    h("div.foot", {}, h("button.btn.pale.away", {onclick: () => ask4("Disconnect Outlook?", "I forget your mailbox. The resumes that came already stay.", "Disconnect", () => api("outlook", "DELETE"))}, "Disconnect"), end,
+      list.length > 0 && h("button.btn.go", {onclick: guard(async e => {
+        if (!folder.value) throw new Error("Please choose a folder.")
+        e.target.disabled = true; e.target.textContent = "Reading…"
+        try {
+          if (folder.value !== b.folder) await api("outlook/folder", "PUT", {folder: folder.value})
+          const r = await api("outlook/check", "POST"); close(); await go()
+          tell(r.came || r.loose ? [r.came && `${plural(r.came, "new resume")} on your desk.`, r.loose && `${plural(r.loose, "resume")} without a clear job.`].filter(Boolean).join(" ") : "No new resumes in this folder. I look again every few minutes.")
+        } finally { e.target.disabled = false; e.target.textContent = "Save and look now" }
+      })}, "Save and look now")))
 }
 const secret = (id, label, auto) => [h("label.f", {htmlFor: id}, label), h("input", {id, type: "password", autocomplete: auto})]
 function ownPassword(first) {
@@ -383,14 +427,20 @@ function ownPassword(first) {
 }
 async function everyone() {
   const list = await api("users"), field = (id, label, type = "text") => [h("label.f", {htmlFor: id}, label), h("input", {id, type, autocomplete: "off"})]
-  box(h("h2", {}, "People who can sign in"),
-    list.map(u => h("div.who-row", {}, h("b", {}, u.name), h("div", {}, u.id !== S.me.id && [h("button.link", {onclick: () => newSecret(u)}, "New password"), " ",
+  const roles = (props, now) => h("select", props, ["hr", "viewer", "admin"].map(r => h("option", {value: r, selected: r === now}, ROLE[r])))
+  const change = (u, what) => guard(async () => { await api("users/" + u.id, "PUT", {role: u.role, mail: !!u.mail, ...what}); await everyone() })()
+  const mayMail = (u, props) => h("label.may", {}, h("input", {type: "checkbox", ...props}), "May connect Outlook")
+  const person = u => h("div.who-row", {}, h("b", {}, u.name),
+    h("div", {}, u.id !== S.me.id && [h("button.link", {onclick: () => newSecret(u)}, "New password"), " ",
       h("button.link", {onclick: () => sure(`Remove ${u.name}?`, "This also deletes this person's private resumes and results. The shared jobs stay.", () => api("users/" + u.id, "DELETE"))}, "Remove")]),
-      h("span", {}, `${u.email} · ${ROLE[u.role]}${u.temporary ? " · must choose a password" : ""}`))),
-    h("h2", {style: "margin-top:26px"}, "Add a person"), field("un", "Name"), field("ue", "Email address", "email"),
-    h("label.f", {htmlFor: "ur"}, "This person"), h("select", {id: "ur"}, ["hr", "viewer", "admin"].map(r => h("option", {value: r}, ROLE[r]))),
+    h("span", {}, [u.email, u.temporary && "must choose a password", u.address && `reads ${u.shared || u.address}${u.folder_name ? `, folder ${u.folder_name}` : ""}`].filter(Boolean).join(" · ")),
+    h("div.rights", {}, roles({"aria-label": `What ${u.name} may do`, disabled: u.id === S.me.id, onchange: e => change(u, {role: e.target.value})}, u.role),
+      u.role !== "viewer" && mayMail(u, {checked: !!u.mail, onchange: e => change(u, {mail: e.target.checked})})))
+  const role = roles({id: "ur", onchange: () => may.hidden = role.value === "viewer"}, "hr"), may = mayMail(null, {id: "um"})
+  box(h("h2", {}, "People who can sign in"), h("p", {}, "Only these email addresses can use the app. A change works at once."), list.map(person),
+    h("h2", {style: "margin-top:32px"}, "Add a person"), field("un", "Name"), field("ue", "Email address", "email"), h("label.f", {htmlFor: "ur"}, "This person"), role, may,
     field("up", "First password, 10 characters or more. The person must change it."),
-    foot("Add person", async () => { await api("users", "POST", {name: $("un").value, email: $("ue").value, role: $("ur").value, password: $("up").value}); await everyone() }))
+    foot("Add person", async () => { await api("users", "POST", {name: $("un").value, email: $("ue").value, role: role.value, mail: $("um").checked, password: $("up").value}); await everyone() }))
 }
 const newSecret = u => box(h("h2", {}, `New password for ${u.name}`), h("p", {}, "This person must change it after the next sign-in."), h("label.f", {htmlFor: "up"}, "First password, 10 characters or more"), h("input", {id: "up", type: "text", autocomplete: "off"}),
   foot("Save", async () => { await api(`users/${u.id}/reset`, "POST", {password: $("up").value}); await everyone() }))

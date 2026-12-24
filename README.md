@@ -1,6 +1,6 @@
 # Resume desk
 
-This app sorts resumes for a job and shows the reason for each result. It runs on one computer. It sends no data out and needs no AI account.
+This app sorts resumes for a job and shows the reason for each result. It runs on one computer. It sends no resume out and needs no AI account. It can take resumes out of Outlook, if you allow that.
 
 ## Start
 
@@ -67,6 +67,10 @@ If a job has no nice-to-haves, the other parts share the 100 points.
 | `PORT` | Port | `8000` |
 | `HR_HOST` | Address where the app answers | `127.0.0.1`, this computer only |
 | `HR_HTTPS` | Set to `1` behind a proxy that gives https | off |
+| `HR_MS_TENANT`, `HR_MS_CLIENT_ID`, `HR_MS_SECRET` | The Outlook connection. See [INSTALL.md](INSTALL.md#connect-outlook). | off |
+| `HR_MAIL_EVERY` | Minutes between two looks into the mailboxes | `5` |
+
+You can also write these settings to a file `.env` beside this file. Git ignores it.
 
 ## Version without a server
 

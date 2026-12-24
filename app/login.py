@@ -3,6 +3,8 @@
 admin:  works as HR, and adds or removes people
 hr:     sorts resumes; sees only their own resumes
 viewer: sees only the people that HR sent to the shortlist
+
+mail: this person may connect an Outlook mailbox. The administrator switches it on for each person.
 """
 import hashlib
 import os
@@ -17,7 +19,7 @@ COST = 2**15  # makes each password guess slow
 _wrong: dict[str, list[float]] = {}
 
 TABLES = """
-    CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, name TEXT, email TEXT UNIQUE COLLATE NOCASE, role TEXT, secret TEXT, temporary INTEGER DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, name TEXT, email TEXT UNIQUE COLLATE NOCASE, role TEXT, secret TEXT, temporary INTEGER DEFAULT 0, mail INTEGER DEFAULT 0);
     CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user INTEGER REFERENCES users(id) ON DELETE CASCADE, until REAL);"""
 
 
@@ -52,13 +54,13 @@ def note_wrong(key: str) -> None:
     _wrong.setdefault(key, []).append(time.time())
 
 
-def add(con, name: str, email: str, role: str, password: str, temporary: bool) -> int:
+def add(con, name: str, email: str, role: str, password: str, temporary: bool, mail: bool = False) -> int:
     name, email = name.strip(), email.strip()
     if not name or "@" not in email or role not in ROLES:
         raise Refused("Please fill in the name and a correct email address.")
     if con.execute("SELECT 1 FROM users WHERE email = ?", (email,)).fetchone():
         raise Refused("This email address already has an account.")
-    return con.execute("INSERT INTO users(name, email, role, secret, temporary) VALUES (?,?,?,?,?)", (name, email, role, _secret(password), temporary)).lastrowid
+    return con.execute("INSERT INTO users(name, email, role, secret, temporary, mail) VALUES (?,?,?,?,?,?)", (name, email, role, _secret(password), temporary, mail and role != "viewer")).lastrowid
 
 
 def sign_in(con, email: str, password: str) -> str:
@@ -86,7 +88,7 @@ def _key(token: str) -> str:
 
 
 def who(con, token: str | None) -> dict | None:
-    row = con.execute("SELECT u.id, u.name, u.email, u.role, u.temporary FROM sessions s JOIN users u ON u.id = s.user WHERE s.token = ? AND s.until > ?",
+    row = con.execute("SELECT u.id, u.name, u.email, u.role, u.temporary, u.mail FROM sessions s JOIN users u ON u.id = s.user WHERE s.token = ? AND s.until > ?",
                       (_key(token), time.time())).fetchone() if token else None
     return dict(row) if row else None
 

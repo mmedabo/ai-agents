@@ -7,19 +7,21 @@ import re
 import secrets
 import sqlite3
 import threading
+import time
 from contextlib import closing
 from datetime import datetime, timedelta
 from pathlib import Path
+from urllib.parse import quote
 
 import numpy as np
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from pydantic import BaseModel
 
-from . import ask, login, model, reader, rules
+from . import ask, login, model, outlook, reader, rules
 from .resume import LANGUAGES, PLACES, Resume
 
 ROOT = Path(__file__).parent.parent
@@ -31,6 +33,7 @@ TIERS = {"good": "Good fit", "maybe": "Maybe", "no": "Not a fit", "unread": "Cou
 
 HTTPS = os.environ.get("HR_HTTPS") == "1"  # set this behind a proxy that gives https
 COOKIE = "desk"
+MAIL_EVERY = float(os.environ.get("HR_MAIL_EVERY", 5))  # minutes
 NO_LOGIN = {"/api/me", "/api/login", "/api/setup"}
 VIEWER_MAY_SEND = {"/api/logout", "/api/password"}
 # Only this site and Microsoft Teams may show the app inside a page. The second host is for the Teams library.
@@ -55,18 +58,23 @@ def start() -> None:
     (DATA / "files").mkdir(parents=True, exist_ok=True)
     INBOX.mkdir(parents=True, exist_ok=True)
     with closing(db()) as con, con:
-        con.executescript(login.TABLES + """
+        con.executescript(login.TABLES + outlook.TABLES + """
             CREATE TABLE IF NOT EXISTS jobs(id INTEGER PRIMARY KEY, title TEXT, criteria TEXT, off TEXT DEFAULT '[]', folder TEXT UNIQUE,
                 creator INTEGER REFERENCES users(id) ON DELETE SET NULL, filled TEXT, filled_by TEXT,
                 positions INTEGER DEFAULT 1, hired INTEGER DEFAULT 0, created TEXT);
             CREATE TABLE IF NOT EXISTS resumes(id INTEGER PRIMARY KEY, job INTEGER REFERENCES jobs(id) ON DELETE CASCADE,
                 owner INTEGER REFERENCES users(id) ON DELETE CASCADE, filename TEXT, sha TEXT, received TEXT, text TEXT, starts TEXT, vectors BLOB,
-                decision TEXT, decided TEXT, said TEXT, removed INTEGER DEFAULT 0, UNIQUE(job, owner, sha));
+                decision TEXT, decided TEXT, said TEXT, origin TEXT, removed INTEGER DEFAULT 0, UNIQUE(job, owner, sha));
             CREATE TABLE IF NOT EXISTS confirmed(resume INTEGER REFERENCES resumes(id) ON DELETE CASCADE, key TEXT, value INTEGER, PRIMARY KEY(resume, key));
+            CREATE TABLE IF NOT EXISTS loose(id INTEGER PRIMARY KEY, user INTEGER REFERENCES users(id) ON DELETE CASCADE, filename TEXT, sha TEXT,
+                origin TEXT, link TEXT, reason TEXT);
             CREATE TABLE IF NOT EXISTS settings(name TEXT PRIMARY KEY, value TEXT);""")
-        if "decision" not in {c["name"] for c in con.execute("PRAGMA table_info(resumes)")}:  # a database from before the decisions
-            for column in ("decision", "decided", "said"):
-                con.execute(f"ALTER TABLE resumes ADD COLUMN {column} TEXT")
+        if "mail" not in {c["name"] for c in con.execute("PRAGMA table_info(users)")}:  # a database from an earlier version
+            con.execute("ALTER TABLE users ADD COLUMN mail INTEGER DEFAULT 0")
+        have = {c["name"] for c in con.execute("PRAGMA table_info(resumes)")}
+        for column in {"decision", "decided", "said", "origin"} - have:
+            con.execute(f"ALTER TABLE resumes ADD COLUMN {column} TEXT")
+        if "decision" not in have:
             con.execute("UPDATE resumes SET decision = 'shortlist' WHERE shortlist")
 
 
@@ -139,14 +147,15 @@ def own_resume(con, resume_id: int, user: dict) -> sqlite3.Row:
     return row
 
 
-def drop_unused_files(con) -> None:
-    kept = {r[0] for r in con.execute("SELECT sha FROM resumes WHERE NOT removed")}
-    for path in (DATA / "files").iterdir():
-        if path.stem not in kept:
-            path.unlink()
+def drop_files(con, shas) -> None:
+    """Delete these files, if no other person or job still uses them."""
+    for sha in set(shas) - {None}:
+        if not con.execute("SELECT 1 FROM resumes WHERE sha = ? AND NOT removed UNION SELECT 1 FROM loose WHERE sha = ?", (sha, sha)).fetchone():
+            for path in (DATA / "files").glob(sha + ".*"):
+                path.unlink(missing_ok=True)
 
 
-def take_in(con, job_id: int, owner: int, filename: str, data: bytes) -> bool:
+def take_in(con, job_id: int, owner: int, filename: str, data: bytes, origin: str | None = None) -> bool:
     """Store one resume. Return False when this person already has the same file in this job."""
     sha = hashlib.sha256(data).hexdigest()
     if con.execute("SELECT 1 FROM resumes WHERE job = ? AND owner = ? AND sha = ?", (job_id, owner, sha)).fetchone():
@@ -160,8 +169,8 @@ def take_in(con, job_id: int, owner: int, filename: str, data: bytes) -> bool:
         starts = rules.lines_for_model(resume)
         if starts:
             blob = model.embed([resume.line_at(s).text for s in starts]).tobytes()
-    con.execute("INSERT INTO resumes(job, owner, filename, sha, received, text, starts, vectors) VALUES (?,?,?,?,?,?,?,?)",
-                (job_id, owner, filename, sha, datetime.now().isoformat(timespec="seconds"), text, json.dumps(starts), blob))
+    con.execute("INSERT INTO resumes(job, owner, filename, sha, received, text, starts, vectors, origin) VALUES (?,?,?,?,?,?,?,?,?)",
+                (job_id, owner, filename, sha, datetime.now().isoformat(timespec="seconds"), text, json.dumps(starts), blob, origin))
     return True
 
 
@@ -177,6 +186,45 @@ def scan(con, job: dict) -> None:
                 take_in(con, job["id"], job["creator"], path.name, path.read_bytes())
 
 
+def check_mail(con, user_id: int) -> int:
+    """Take the resumes out of the Outlook folder of this person. Return how many came."""
+    came, not_used = 0, []
+
+    def keep(message: dict, name: str, data: bytes | None) -> None:
+        nonlocal came
+        origin = f"{message['sender']}, “{message['subject']}”, {message['date'][:10]}"
+        aside = lambda reason, sha=None: con.execute("INSERT INTO loose(user, filename, sha, origin, link, reason) VALUES (?,?,?,?,?,?)", (user_id, name, sha, origin, message["link"], reason))
+        if data is None:
+            return aside("This file type or size does not work here.")
+        sha = hashlib.sha256(data).hexdigest()
+        path = DATA / "files" / (sha + Path(name).suffix.lower())
+        path.write_bytes(data)
+        text = reader.read(path) if path.suffix in reader.READABLE else ""
+        if text and not outlook.looks_like_resume(Resume(text, name)):
+            not_used.append(sha)
+            return aside("This does not look like a resume.")
+        jobs = [dict(j) for j in con.execute("SELECT id, title FROM jobs WHERE filled IS NULL")]
+        job = outlook.find_job(jobs, f"{message['subject']} {Path(name).stem}", message["preview"])
+        if job is None:
+            return aside(None, sha)
+        came += take_in(con, job, user_id, name, data, origin)
+
+    outlook.check(con, user_id, keep)
+    drop_files(con, not_used)
+    return came
+
+
+def watch_mail() -> None:
+    while True:
+        try:
+            with closing(db()) as con:
+                for (user_id,) in con.execute("SELECT o.user FROM outlook o JOIN users u ON u.id = o.user WHERE u.mail AND o.token IS NOT NULL AND o.folder IS NOT NULL").fetchall():
+                    check_mail(con, user_id)
+        except Exception as e:  # one bad message must not stop the reading for everybody
+            print("Mail check failed:", type(e).__name__, flush=True)
+        time.sleep(MAIL_EVERY * 60)
+
+
 def results(con, job: dict, owner: int, one: int | None = None) -> tuple[list[dict], dict[int, Resume]]:
     """The people of one HR user, sorted, with the reasons. With one: only that resume."""
     use_words(con, owner)
@@ -187,7 +235,7 @@ def results(con, job: dict, owner: int, one: int | None = None) -> tuple[list[di
     company_rules, today = company(con), datetime.now().date().isoformat()
     people, resumes = [], {}
     for row in rows:
-        base = {"id": row["id"], "file": row["filename"], "received": row["received"], "decision": row["decision"], "today": row["received"][:10] == today}
+        base = {"id": row["id"], "file": row["filename"], "received": row["received"], "decision": row["decision"], "origin": row["origin"], "today": row["received"][:10] == today}
         if not row["text"]:
             people.append({**base, "name": row["filename"], "tier": "unread", "score": None, "checks": [], "flags": [], "notes": [], "breakdown": [], "text": "", "heads": [],
                            "verdict": "I could not read this file. It can be a scan or a photo. Please open it, or ask for a Word or PDF copy."})
@@ -230,6 +278,8 @@ async def guard(request: Request, call_next):
     with closing(db()) as con:
         user = request.state.user = login.who(con, request.cookies.get(COOKIE))
     if path.startswith("/api/") and path not in NO_LOGIN:
+        if user and path.startswith("/api/outlook") and not user["mail"]:
+            return refuse(403, "Your administrator did not allow you to connect Outlook.")
         if not user:
             return refuse(401, "Please sign in.")
         if user["temporary"] and path not in VIEWER_MAY_SEND:
@@ -266,6 +316,12 @@ class FirstAccount(SignIn):
 class NewPerson(SignIn):
     name: str
     role: str
+    mail: bool = False
+
+
+class Rights(BaseModel):
+    role: str
+    mail: bool
 
 
 class NewPassword(BaseModel):
@@ -305,7 +361,7 @@ def first_account(body: FirstAccount):
         con.execute("BEGIN IMMEDIATE")
         if con.execute("SELECT 1 FROM users").fetchone():
             raise HTTPException(400, "The first account already exists. Please sign in.")
-        return with_session(login.new_session(con, login.add(con, body.name, body.email, "admin", body.password, False)))
+        return with_session(login.new_session(con, login.add(con, body.name, body.email, "admin", body.password, False, mail=True)))
 
 
 @app.post("/api/login")
@@ -334,14 +390,31 @@ def change_password(body: NewPassword, request: Request):
 def users(request: Request):
     admin_only(request)
     with closing(db()) as con:
-        return [dict(r) for r in con.execute("SELECT id, name, email, role, temporary FROM users ORDER BY name")]
+        return [dict(r) for r in con.execute("""SELECT u.id, u.name, u.email, u.role, u.temporary, u.mail, o.address, o.shared, o.folder_name
+            FROM users u LEFT JOIN outlook o ON o.user = u.id AND o.token IS NOT NULL ORDER BY u.name""")]
 
 
 @app.post("/api/users")
 def add_user(body: NewPerson, request: Request):
     admin_only(request)
     with closing(db()) as con, con:
-        login.add(con, body.name, body.email, body.role, body.password, True)
+        login.add(con, body.name, body.email, body.role, body.password, True, body.mail)
+    return {"ok": True}
+
+
+@app.put("/api/users/{user_id}")
+def change_rights(user_id: int, body: Rights, request: Request):
+    """What a person may do. It works at once, also for a person who is signed in."""
+    admin_only(request)
+    if body.role not in login.ROLES:
+        raise HTTPException(400, "This role does not exist.")
+    if user_id == request.state.user["id"] and body.role != "admin":
+        raise HTTPException(400, "You cannot take your own administrator role away.")
+    mail = body.mail and body.role != "viewer"
+    with closing(db()) as con, con:
+        con.execute("UPDATE users SET role = ?, mail = ? WHERE id = ?", (body.role, mail, user_id))
+        if not mail:
+            outlook.disconnect(con, user_id)
     return {"ok": True}
 
 
@@ -360,9 +433,10 @@ def delete_user(user_id: int, request: Request):
     if user_id == request.state.user["id"]:
         raise HTTPException(400, "You cannot delete your own account.")
     with closing(db()) as con, con:
+        shas = [r[0] for r in con.execute("SELECT sha FROM resumes WHERE owner = ? UNION SELECT sha FROM loose WHERE user = ?", (user_id, user_id))]
         con.execute("DELETE FROM users WHERE id = ?", (user_id,))
         con.execute("DELETE FROM settings WHERE name = ?", (f"words {user_id}",))
-        drop_unused_files(con)
+        drop_files(con, shas)
     return {"ok": True}
 
 
@@ -392,7 +466,12 @@ def state(request: Request):
             job["count"], job["today"], job["waiting"] = con.execute("SELECT count(*), coalesce(sum(substr(received, 1, 10) = ?), 0), coalesce(sum(decision IS NULL), 0) FROM resumes WHERE job = ? AND owner = ? AND NOT removed", (today, job["id"], user["id"])).fetchone()
         week = con.execute("""SELECT count(*) AS reviewed, coalesce(sum((said = 'good' AND decision = 'no') OR (said = 'no' AND decision = 'shortlist')), 0) AS differed
             FROM resumes WHERE owner = ? AND NOT removed AND decision IS NOT NULL AND decided >= ?""", (user["id"], (datetime.now() - timedelta(days=7)).isoformat())).fetchone()
-        return {"me": user, "week": dict(week), "jobs": jobs, "company": company(con), "inbox": str(INBOX), "places": list(PLACES), "languages": list(LANGUAGES), "model": model.ready()}
+        return {"me": user, "week": dict(week), "loose": loose(con, user["id"]), "outlook": {"ready": outlook.ready() and bool(user["mail"]), "on": bool(con.execute("SELECT 1 FROM outlook WHERE user = ? AND token IS NOT NULL", (user["id"],)).fetchone())}, "jobs": jobs, "company": company(con), "inbox": str(INBOX), "places": list(PLACES), "languages": list(LANGUAGES), "model": model.ready()}
+
+
+def loose(con, user_id: int) -> list[dict]:
+    """Resumes that came by email, but without a clear job."""
+    return [dict(r) for r in con.execute("SELECT id, filename, origin, link FROM loose WHERE user = ? AND sha IS NOT NULL ORDER BY id", (user_id,))]
 
 
 @app.get("/api/positions/excel")
@@ -504,10 +583,10 @@ def add_resumes(job_id: int, files: list[UploadFile], request: Request):
 def delete_resume(resume_id: int, request: Request):
     """Delete the content of a resume. Keep only its fingerprint, so the folder scan does not add it again."""
     with closing(db()) as con, con:
-        own_resume(con, resume_id, request.state.user)
+        sha = own_resume(con, resume_id, request.state.user)["sha"]
         con.execute("UPDATE resumes SET removed = 1, decision = NULL, text = '', filename = '', starts = '[]', vectors = NULL WHERE id = ?", (resume_id,))
         con.execute("DELETE FROM confirmed WHERE resume = ?", (resume_id,))
-        drop_unused_files(con)
+        drop_files(con, [sha])
     return {"ok": True}
 
 
@@ -553,6 +632,116 @@ def decide(resume_id: int, body: Decide, request: Request):
         job = open_job(con, own_resume(con, resume_id, user)["job"])
         said = results(con, job, user["id"], resume_id)[0][0]["tier"]
         con.execute("UPDATE resumes SET decision = ?, decided = ?, said = ? WHERE id = ?", (body.decision, datetime.now().isoformat(timespec="seconds"), said, resume_id))
+    return {"ok": True}
+
+
+# ---------- Outlook ----------
+
+class Connect(BaseModel):
+    shared: str = ""
+    days: int = 7
+
+
+class Folder(BaseModel):
+    folder: str
+
+
+class Sort(BaseModel):
+    ids: list[int]
+    job: int | None
+
+
+@app.exception_handler(outlook.Problem)
+async def outlook_problem(_, error):
+    return JSONResponse({"detail": str(error)}, 400)
+
+
+@app.get("/api/outlook")
+def outlook_state(request: Request):
+    user_id = request.state.user["id"]
+    with closing(db()) as con:
+        box = con.execute("SELECT address, shared, folder, folder_name, checked, problem, token IS NOT NULL AS connected FROM outlook WHERE user = ?", (user_id,)).fetchone()
+        skipped = [dict(r) for r in con.execute("SELECT id, filename, origin, link, reason FROM loose WHERE user = ? AND sha IS NULL ORDER BY id DESC LIMIT 30", (user_id,))]
+        return {"ready": outlook.ready(), "box": dict(box) if box else None, "skipped": skipped}
+
+
+@app.get("/api/outlook/folders")
+def outlook_folders(request: Request):
+    with closing(db()) as con:
+        return outlook.folders(con, request.state.user["id"])
+
+
+@app.post("/api/outlook/connect")
+def outlook_connect(body: Connect, request: Request):
+    if not outlook.ready():
+        raise HTTPException(400, "Your IT administrator must set up Outlook first. INSTALL.md shows how.")
+    shared = body.shared.strip()
+    if shared and not re.fullmatch(r"[^@\s/]+@[^@\s/]+", shared):
+        raise HTTPException(400, "Please check the address of the shared mailbox.")
+    back = f"{'https' if HTTPS else 'http'}://{request.headers['host']}/api/outlook/back"
+    return {"url": outlook.start(request.state.user["id"], back, shared, min(max(body.days, 0), 90))}
+
+
+@app.get("/api/outlook/back")
+def outlook_back(request: Request, state: str = "", code: str = ""):
+    """Microsoft sends the person back to this address."""
+    try:
+        with closing(db()) as con, con:
+            outlook.finish(con, request.state.user["id"], state, code)
+    except outlook.Problem as e:
+        return RedirectResponse("/#outlook-" + quote(str(e)), 303)
+    return RedirectResponse("/#outlook", 303)
+
+
+@app.put("/api/outlook/folder")
+def outlook_folder(body: Folder, request: Request):
+    user_id = request.state.user["id"]
+    with closing(db()) as con:
+        name = next((f["name"] for f in outlook.folders(con, user_id) if f["id"] == body.folder), None)
+        if not name:
+            raise HTTPException(400, "This folder does not exist.")
+        with con:
+            con.execute("UPDATE outlook SET folder = ?, folder_name = ?, since = begin WHERE user = ?", (body.folder, name, user_id))
+    return {"ok": True}
+
+
+@app.post("/api/outlook/check")
+def outlook_check(request: Request):
+    user_id = request.state.user["id"]
+    with closing(db()) as con:
+        before = len(loose(con, user_id))
+        came = check_mail(con, user_id)
+        problem = con.execute("SELECT problem FROM outlook WHERE user = ?", (user_id,)).fetchone()[0]
+        if problem:
+            raise HTTPException(400, problem)
+        return {"came": came, "loose": len(loose(con, user_id)) - before}
+
+
+@app.delete("/api/outlook")
+def outlook_disconnect(request: Request):
+    """Forget the mailbox. The resumes that came already stay."""
+    with closing(db()) as con, con:
+        outlook.disconnect(con, request.state.user["id"])
+    return {"ok": True}
+
+
+@app.post("/api/loose")
+def sort_loose(body: Sort, request: Request):
+    """Put resumes that came by email into a job. Without a job: throw them away."""
+    user_id = request.state.user["id"]
+    with closing(db()) as con, con:
+        if body.job is not None:
+            open_job(con, body.job)
+        shas = []
+        for file_id in body.ids:
+            row = con.execute("SELECT * FROM loose WHERE id = ? AND user = ?", (file_id, user_id)).fetchone()
+            if not row:
+                raise HTTPException(404, "This file does not exist.")
+            if body.job is not None and row["sha"]:
+                take_in(con, body.job, user_id, row["filename"], (DATA / "files" / (row["sha"] + Path(row["filename"]).suffix.lower())).read_bytes(), row["origin"])
+            con.execute("DELETE FROM loose WHERE id = ?", (file_id,))
+            shas.append(row["sha"])
+        drop_files(con, shas)
     return {"ok": True}
 
 
@@ -662,5 +851,6 @@ if __name__ == "__main__":
     with closing(db()) as con:
         if not con.execute("SELECT 1 FROM users").fetchone():
             print(f"Setup code for the first account: {setup_code}", flush=True)
+    threading.Thread(target=watch_mail, daemon=True).start()
     # Only this computer can reach the app, unless HR_HOST says otherwise. Use https then: see INSTALL.md.
     uvicorn.run(app, host=os.environ.get("HR_HOST", "127.0.0.1"), port=port, log_level="warning")
