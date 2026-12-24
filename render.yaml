@@ -1,0 +1,16 @@
+# Hosting on render.com. INSTALL.md shows the steps.
+# The plan is not set here: the default is the smallest paid plan, and that is enough (512 MB of memory).
+services:
+  - type: web
+    name: resume-desk
+    runtime: docker
+    region: singapore
+    healthCheckPath: /api/me
+    autoDeploy: false # update by hand, so that a change of the code never surprises the users
+    disk:
+      name: data
+      mountPath: /data
+      sizeGB: 5
+    envVars:
+      - key: HR_HTTPS
+        value: "1"

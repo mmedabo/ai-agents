@@ -1,4 +1,26 @@
-# Install on a server
+# Put the app online
+
+There are two ways. Both give the full app, with login, Outlook and saved data.
+
+- **A: Render**, a hosting service. You need no server and no domain name.
+- **B: Your own server.** Use this when the data must stay on a server of the company.
+
+# A: Render
+
+1. Open this link and sign in: https://render.com/deploy?repo=https://github.com/mmedabo/ai-agents/tree/claude/great-mendel-l26gec
+2. Add a payment card. The free plan cannot keep data.
+3. Check the region (Singapore) and the price, then start. The first build takes some minutes.
+4. Open the service `resume-desk`, then **Logs**. Copy the setup code.
+5. Open the address at the top of the page. It ends in `.onrender.com`. Make the first account with the setup code.
+6. Open a job, click **Change these rules**, and set the countries and languages of your company.
+
+For Outlook, follow [Connect Outlook](#connect-outlook). Write the three values in **Environment** and not in a file `.env`. The redirect address is the address of the app, then `/api/outlook/back`.
+
+To get a new version, click **Manual Deploy**. The data stays.
+
+**Caution:** Render is another company. Tell the applicants and the client where the data is, if your privacy rules ask for this.
+
+# B: Your own server
 
 This guide is for the IT administrator. The app needs one small server.
 
@@ -20,21 +42,17 @@ This guide is for the IT administrator. The app needs one small server.
    ```
    echo "HR_DOMAIN=hr.example.com" > .env
    ```
-5. Make the data folder. The app runs as user 1000, so this user must own the folder:
-   ```
-   mkdir -p data && sudo chown 1000 data
-   ```
-6. If you have a `company.json` file, copy it to `data/company.json`.
-7. Start the app:
+5. If you have a `company.json` file, make a folder `data` and copy the file into it.
+6. Start the app:
    ```
    docker compose up -d --build
    ```
-8. Read the setup code:
+7. Read the setup code:
    ```
    docker compose logs app
    ```
-9. Open `https://hr.example.com`. Make the first account with the setup code.
-10. Click your name, then **People who can sign in**. Add the other people.
+8. Open `https://hr.example.com`. Make the first account with the setup code.
+9. Click your name, then **People who can sign in**. Add the other people.
 
 | Type of person | What this person can do |
 |---|---|
