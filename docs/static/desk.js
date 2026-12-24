@@ -50,8 +50,11 @@ async function arrive() {
   await refresh()
   scrollTo(0, 0)
 }
-async function refresh() {
-  S = await api("state")
+// still: for a refresh that nobody asked for. If the person started something meanwhile, the page stays as it is.
+async function refresh(still) {
+  const state = await api("state"), place = location.hash.match(/^#job-(\d+)/), now = place && state.jobs.find(j => j.id === +place[1]), page = now && await api("jobs/" + now.id)
+  if (still && !still()) return
+  S = state
   looks = S.me.role === "viewer"
   known = toRead(S)
   document.title = known ? `(${known}) Resume desk` : "Resume desk"
@@ -60,7 +63,7 @@ async function refresh() {
   const at = location.hash.match(/^#job-(\d+)(-all)?$/), found = at && S.jobs.find(j => j.id === +at[1])
   next = null
   if (found) {
-    const d = await api("jobs/" + found.id)
+    const d = page || await api("jobs/" + found.id)
     job = d.job; people = d.people; view = at[2] || (job.filled && !looks) ? "all" : "one"
     if (!people.some(p => p.id === open)) open = (looks ? people[0] : people.find(p => !p.decision))?.id ?? null
   } else {
@@ -329,11 +332,11 @@ const close = () => $("box").close()
 const foot = (label, act, ...left) => h("div.foot", {}, left, h("button.btn.pale", {type: "button", onclick: close}, "Cancel"), h("button.btn.go", {onclick: guard(async e => { e.target.disabled = true; try { await act() } finally { e.target.disabled = false } })}, label))
 
 function newJob() {
-  const many = h("input", {type: "number", id: "jn", min: 1, max: 999, value: 1}), text = h("textarea", {id: "jd", placeholder: "Buyer, Singapore, 2 to 5 years, must have Excel and procurement, nice to have Mandarin"}), file = h("input", {type: "file", accept: ".pdf,.docx,.txt", id: "jdf"})
+  const title = h("input", {type: "text", id: "jt", placeholder: "I read it from the text if you leave this empty"}), many = h("input", {type: "number", id: "jn", min: 1, max: 999, value: 1}), text = h("textarea", {id: "jd", placeholder: "Buyer, Singapore, 2 to 5 years, must have Excel and procurement, nice to have Mandarin"}), file = h("input", {type: "file", accept: ".pdf,.docx,.txt", id: "jdf"})
   box(h("h2", {}, "New job"), h("p", {}, "Paste the job description, or write one short line. I will suggest the requirements. You can change them after."),
-    h("label.f", {htmlFor: "jd"}, "Job description"), text, h("label.f", {htmlFor: "jdf"}, "Or choose a file"), file, h("label.f", {htmlFor: "jn"}, "Number of positions"), many,
+    h("label.f", {htmlFor: "jt"}, "Job title"), title, h("label.f", {htmlFor: "jd"}, "Job description"), text, h("label.f", {htmlFor: "jdf"}, "Or choose a file"), file, h("label.f", {htmlFor: "jn"}, "Number of positions"), many,
     foot("Create job", async () => {
-      const f = new FormData(); f.append("text", text.value); f.append("positions", many.value || 1); if (file.files[0]) f.append("file", file.files[0])
+      const f = new FormData(); f.append("text", text.value); f.append("title", title.value); f.append("positions", many.value || 1); if (file.files[0]) f.append("file", file.files[0])
       const j = await api("jobs", "POST", f); close(); await go(j.id, true)
       tell(j.criteria.length ? "This is what I read in your text. Click a word to change it." : "I found no clear requirements. Use + to add one.")
     }))
@@ -343,7 +346,7 @@ function addCriterion(group) {
   box(h("h2", {}, group === "must" ? "What must the person have?" : "What helps?"), h("p", {}, "Write a skill, a number of years, a language or a qualification. Use a comma between two items."),
     h("label.f", {htmlFor: "ct"}, "Requirement"), text,
     foot("Add", async () => { if (!text.value.trim()) throw new Error("Please write a requirement."); await saveJob({criteria: [...job.criteria, {group, text: text.value, new: true}]}); close() }))
-  text.onkeydown = e => e.key === "Enter" && $("box").querySelector(".go").click()
+  text.addEventListener("keydown", e => { if (e.key === "Enter") $("box").querySelector(".go").click() })
   text.focus()
 }
 function editCriterion(i) {
@@ -389,7 +392,7 @@ function myAccount() {
   box(h("h2", {}, S.me.name), h("p", {}, `${S.me.email} · ${ROLE[S.me.role]}`),
     h("div.foot", {style: "justify-content:start"}, S.me.mail && h("button.btn.pale", {onclick: guard(mailbox)}, "Outlook"), S.me.role === "admin" && h("button.btn.pale", {onclick: guard(everyone)}, "People who can sign in"),
       h("button.btn.pale", {onclick: () => ownPassword(false)}, "Change password"),
-      h("button.btn", {onclick: guard(async () => { await api("logout", "POST"); gate(false) })}, "Sign out")))
+      h("button.btn", {onclick: guard(async () => { await api("logout", "POST"); history.replaceState(null, "", "#home"); gate(false) })}, "Sign out")))
 }
 async function mailbox() {
   const m = await api("outlook"), b = m.box, end = h("button.btn.pale", {type: "button", onclick: close}, "Close")
@@ -418,7 +421,7 @@ async function mailbox() {
         try {
           if (folder.value !== b.folder) await api("outlook/folder", "PUT", {folder: folder.value})
           const r = await api("outlook/check", "POST"); close(); await go()
-          tell(r.came || r.loose ? [r.came && `${plural(r.came, "new resume")} on your desk.`, r.loose && `${plural(r.loose, "resume")} without a clear job.`].filter(Boolean).join(" ") : "No new resumes in this folder. I look again every few minutes.")
+          tell(r.came || r.loose ? [r.came && `${plural(r.came, "new resume")} on your desk.`, r.loose && `${plural(r.loose, "resume")} without a clear job.`].filter(Boolean).join(" ") : `I looked at ${plural(r.emails, "new email")} in this folder. No new resume. ` + (r.emails ? "Open Outlook in this app to see the files that I did not use." : "I look again by myself."))
         } finally { e.target.disabled = false; e.target.textContent = "Save and look now" }
       })}, "Save and look now")))
 }
@@ -486,7 +489,8 @@ setInterval(async () => {
     const s = await api("state"), sum = x => x.jobs.map(j => `${j.id} ${j.count} ${j.listed} ${j.hired} ${j.positions}`).join() + (x.loose?.length || 0), more = toRead(s) - known
     known = toRead(s)
     document.title = known ? `(${known}) Resume desk` : "Resume desk"
-    if (sum(s) !== sum(S) && !$("box").open && !busy && getSelection().isCollapsed && !$("say")?.value) await refresh()
+    const idle = () => !$("box").open && !busy && getSelection().isCollapsed && !$("say")?.value && document.activeElement?.tagName !== "SELECT"
+    if (sum(s) !== sum(S) && idle()) await refresh(idle)
     if (more > 0) announce(more)
   } catch {}
 }, 20000)

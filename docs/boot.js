@@ -25,11 +25,11 @@
 
   const call = async (path, method = "GET", body) => {
     const bridge = await ready, files = []
-    let json = "", text = "", positions = 1
+    let json = "", text = "", positions = 1, title = ""
     if (body instanceof FormData) {
-      for (const [k, v] of body) v instanceof File ? files.push([v.name, new Uint8Array(await v.arrayBuffer())]) : k === "positions" ? positions = +v : text = v
+      for (const [k, v] of body) v instanceof File ? files.push([v.name, new Uint8Array(await v.arrayBuffer())]) : k === "positions" ? positions = +v : k === "title" ? title = v : text = v
     } else if (body) json = body
-    const out = bridge.handle(method, path, json, text, files, positions), [status, type, bytes] = out.toJs()
+    const out = bridge.handle(method, path, json, text, files, positions, title), [status, type, bytes] = out.toJs()
     out.destroy()
     return new Response(new Blob([bytes], {type}), {status})
   }

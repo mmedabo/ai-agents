@@ -53,7 +53,7 @@ class Microsoft(BaseHTTPRequestHandler):
         if path.endswith("/messages"):
             assert query["$filter"][0].startswith("receivedDateTime ge ") and query["$orderby"] == ["receivedDateTime"]
             since, folder = query["$filter"][0].split()[2], path.split("/")[3]
-            found = [m for m in self.mail if m["folder"] == folder and m["receivedDateTime"] >= since and m["files"]]
+            found = [m for m in self.mail if m["folder"] == folder and m["receivedDateTime"] >= since]
             skip = int(query.get("$skip", ["0"])[0])
             page = {"value": [{k: v for k, v in m.items() if k not in ("files", "folder")} for m in found[skip:skip + 2]]}
             if len(found) > skip + 2:  # small pages, to test the next link
@@ -62,7 +62,7 @@ class Microsoft(BaseHTTPRequestHandler):
         parts = path.split("/")
         files = next(m for m in self.mail if m["id"] == parts[3])["files"]
         if len(parts) == 5:
-            return self.answer(200, {"value": [{"@odata.type": "#microsoft.graph.fileAttachment", "id": str(i), "name": n, "size": len(d), "isInline": n == "logo.png"} for i, (n, d) in enumerate(files)]})
+            return self.answer(200, {"value": [{"@odata.type": "#microsoft.graph." + ("referenceAttachment" if n.startswith("link") else "fileAttachment"), "id": str(i), "name": n, "size": len(d), "isInline": n in ("logo.png", "inside.docx")} for i, (n, d) in enumerate(files)]})
         self.answer(200, files[int(parts[5])][1])
 
 
@@ -110,6 +110,7 @@ def as_docx(tmp_path, text):
 
 
 def test_resumes_come_out_of_the_folder(client, microsoft, tmp_path):
+    client.post("/api/jobs", data={"text": "Network Engineer, must have CCNA"})  # a second open job
     asked, back = connect(client, microsoft)
     assert back == "/#outlook" and "Mail.Read" in asked["scope"].split() and "Write" not in asked["scope"] and "Send" not in asked["scope"]
     assert asked["redirect_uri"] == "http://testserver/api/outlook/back"
@@ -119,21 +120,40 @@ def test_resumes_come_out_of_the_folder(client, microsoft, tmp_path):
     send(microsoft, "New applicant", ("two.docx", b))
     send(microsoft, "Your order", ("invoice.docx", invoice), ("photos.zip", b"zip"))
     send(microsoft, "Family photos", ("private.docx", a), folder="f-private")
-    assert client.post("/api/outlook/check").json() == {"came": 1, "loose": 1}
+    assert client.post("/api/outlook/check").json() == {"came": 1, "loose": 1, "emails": 3}
     came = client.people()["Mail One"]
     assert came["origin"] == "Job Portal, “Application: Sales Operations Executive”, 2099-01-01"
     state = client.get("/api/state").json()
     assert [f["filename"] for f in state["loose"]] == ["two.docx"] and state["outlook"] == {"ready": True, "on": True}
     assert {f["filename"]: f["reason"] for f in client.get("/api/outlook").json()["skipped"]} == {
-        "invoice.docx": "This does not look like a resume.", "photos.zip": "This file type or size does not work here."}
+        "invoice.docx": "This does not look like a resume.", "photos.zip": "I cannot read this. It is another file type, a link, an email inside an email, or larger than 15 MB."}
     assert not any("m3" in path for kind, path in microsoft.seen if kind == "get")  # the other folder was not read
     # a second look brings nothing twice
-    assert client.post("/api/outlook/check").json() == {"came": 0, "loose": 0}
+    assert client.post("/api/outlook/check").json() == {"came": 0, "loose": 0, "emails": 0}
     # HR chooses the job
     client.post("/api/loose", json={"ids": [state["loose"][0]["id"]], "job": client.job})
     assert client.people()["Mail Two"]["origin"].startswith("Job Portal") and client.get("/api/state").json()["loose"] == []
     from app import server
     assert len(list((server.DATA / "files").iterdir())) == 11  # 9 samples and 2 from mail: the invoice is not kept
+
+
+def test_an_older_email_that_is_moved_later_is_read(client, microsoft, tmp_path):
+    connect(client, microsoft)
+    send(microsoft, "older, still in the inbox", ("old.docx", as_docx(tmp_path, resume("Older One"))), folder="inbox")
+    send(microsoft, "newer", ("new.docx", as_docx(tmp_path, resume("Newer One"))))
+    assert client.post("/api/outlook/check").json()["came"] == 1
+    microsoft.mail[0]["folder"] = "f-resumes"
+    assert client.post("/api/outlook/check").json()["came"] == 1 and "Older One" in client.people()
+
+
+def test_files_inside_a_message_and_links(client, microsoft, tmp_path):
+    connect(client, microsoft)
+    send(microsoft, "Sent from Apple Mail", ("inside.docx", as_docx(tmp_path, resume("Apple User"))), ("logo.png", b"x"))
+    send(microsoft, "Shared from OneDrive", ("link to cv.pdf", b""))
+    send(microsoft, "No file at all")
+    assert client.post("/api/outlook/check").json() == {"came": 1, "loose": 0, "emails": 3}  # one open job: it goes there
+    assert "Apple User" in client.people()
+    assert [f["filename"] for f in client.get("/api/outlook").json()["skipped"]] == ["link to cv.pdf"]
 
 
 def test_nothing_is_read_before_a_folder_is_chosen(client, microsoft):
@@ -156,6 +176,7 @@ def test_another_person_cannot_finish_the_sign_in(client, microsoft):
 
 def test_mail_is_private(client, microsoft, tmp_path):
     omar = person(client, "Omar", "hr")
+    client.post("/api/jobs", data={"text": "Network Engineer, must have CCNA"})
     connect(client, microsoft)
     send(microsoft, "Hello", ("two.docx", as_docx(tmp_path, resume())))
     client.post("/api/outlook/check")

@@ -400,3 +400,36 @@ def test_remove_a_person(client):
     assert job in [j["id"] for j in client.get("/api/state").json()["jobs"]]  # the shared job stays
     from app import server
     assert len(list((server.DATA / "files").iterdir())) == 9  # the private resume is gone
+
+
+PASTED = """Full job description
+Data Center Engineer
+We are a network company in Singapore.
+Requirements
+Degree in Engineering preferred
+At least 3 years of experience in data center operations
+Good Excel and scheduling skills
+Project management
+CCNA is an advantage
+Troubleshooting skills
+Preferred qualifications
+Mandarin
+"""
+
+
+def test_a_pasted_job_description():
+    got = rules.suggest(PASTED)
+    groups = {g: {rules.understand(c["text"])["label"] for c in got["criteria"] if c["group"] == g} for g in ("must", "nice")}
+    assert got["title"] == "Data Center Engineer"
+    assert groups == {"must": {"3+ years in Data center", "Excel", "Scheduling", "Project management", "Troubleshooting"}, "nice": {"Degree or higher", "CCNA", "Mandarin"}}
+
+
+@pytest.mark.parametrize("text,title", [
+    ("Job Description\n\nWe look for a person who works hard and likes our team every day.\nRequirements\nExcel", "New job"), ("About the job\nBuyer\nRequirements\nExcel", "Buyer"),
+    ("Job Summary:\nPosition: Sales Executive, Singapore\nRequirements\nExcel", "Sales Executive"), ("Buyer | Singapore\nRequirements\nExcel", "Buyer")])
+def test_job_title(text, title):
+    assert rules.suggest(text)["title"] == title
+
+
+def test_a_typed_title_wins(client):
+    assert client.post("/api/jobs", data={"text": PASTED, "title": " DC Engineer "}).json()["title"] == "DC Engineer"

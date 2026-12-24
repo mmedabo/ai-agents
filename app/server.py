@@ -186,8 +186,8 @@ def scan(con, job: dict) -> None:
                 take_in(con, job["id"], job["creator"], path.name, path.read_bytes())
 
 
-def check_mail(con, user_id: int) -> int:
-    """Take the resumes out of the Outlook folder of this person. Return how many came."""
+def check_mail(con, user_id: int) -> tuple[int, int]:
+    """Take the resumes out of the Outlook folder of this person. Return how many came, and how many new emails were there."""
     came, not_used = 0, []
 
     def keep(message: dict, name: str, data: bytes | None) -> None:
@@ -195,7 +195,7 @@ def check_mail(con, user_id: int) -> int:
         origin = f"{message['sender']}, “{message['subject']}”, {message['date'][:10]}"
         aside = lambda reason, sha=None: con.execute("INSERT INTO loose(user, filename, sha, origin, link, reason) VALUES (?,?,?,?,?,?)", (user_id, name, sha, origin, message["link"], reason))
         if data is None:
-            return aside("This file type or size does not work here.")
+            return aside("I cannot read this. It is another file type, a link, an email inside an email, or larger than 15 MB.")
         sha = hashlib.sha256(data).hexdigest()
         path = DATA / "files" / (sha + Path(name).suffix.lower())
         path.write_bytes(data)
@@ -204,14 +204,14 @@ def check_mail(con, user_id: int) -> int:
             not_used.append(sha)
             return aside("This does not look like a resume.")
         jobs = [dict(j) for j in con.execute("SELECT id, title FROM jobs WHERE filled IS NULL")]
-        job = outlook.find_job(jobs, f"{message['subject']} {Path(name).stem}", message["preview"])
+        job = jobs[0]["id"] if len(jobs) == 1 else outlook.find_job(jobs, f"{message['subject']} {Path(name).stem}", message["preview"])
         if job is None:
             return aside(None, sha)
         came += take_in(con, job, user_id, name, data, origin)
 
-    outlook.check(con, user_id, keep)
+    emails = outlook.check(con, user_id, keep)
     drop_files(con, not_used)
-    return came
+    return came, emails
 
 
 def watch_mail() -> None:
@@ -484,7 +484,7 @@ def positions_excel():
 
 
 @app.post("/api/jobs")
-def new_job(request: Request, text: str = Form(""), positions: int = Form(1), file: UploadFile | None = File(None)):
+def new_job(request: Request, text: str = Form(""), title: str = Form(""), positions: int = Form(1), file: UploadFile | None = File(None)):
     if file and file.filename:
         path = DATA / "files" / ("jd-" + secrets.token_hex(8) + Path(file.filename).suffix.lower())
         path.write_bytes(file.file.read(MAX_BYTES))
@@ -495,7 +495,7 @@ def new_job(request: Request, text: str = Form(""), positions: int = Form(1), fi
     with closing(db()) as con, con:
         user = me(request, con)
         job = rules.suggest(text)
-        return get_job(con, add_job(con, job["title"], job["criteria"], [], positions, user))
+        return get_job(con, add_job(con, title.strip()[:80] or job["title"], job["criteria"], [], positions, user))
 
 
 @app.post("/api/jobs/{job_id}/copy")
@@ -701,7 +701,7 @@ def outlook_folder(body: Folder, request: Request):
         if not name:
             raise HTTPException(400, "This folder does not exist.")
         with con:
-            con.execute("UPDATE outlook SET folder = ?, folder_name = ?, since = begin WHERE user = ?", (body.folder, name, user_id))
+            con.execute("UPDATE outlook SET folder = ?, folder_name = ? WHERE user = ?", (body.folder, name, user_id))
     return {"ok": True}
 
 
@@ -710,11 +710,11 @@ def outlook_check(request: Request):
     user_id = request.state.user["id"]
     with closing(db()) as con:
         before = len(loose(con, user_id))
-        came = check_mail(con, user_id)
+        came, emails = check_mail(con, user_id)
         problem = con.execute("SELECT problem FROM outlook WHERE user = ?", (user_id,)).fetchone()[0]
         if problem:
             raise HTTPException(400, problem)
-        return {"came": came, "loose": len(loose(con, user_id)) - before}
+        return {"came": came, "loose": len(loose(con, user_id)) - before, "emails": emails}
 
 
 @app.delete("/api/outlook")

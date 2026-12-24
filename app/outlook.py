@@ -1,7 +1,7 @@
 """Take resumes out of a person's Outlook mailbox, with the permission of that person.
 
 The person signs in on the page of Microsoft. The app gets a permission to read mail, never the password.
-It reads one folder, and only messages with attachments. It never sends, changes or deletes mail.
+It reads one folder. It never sends, changes or deletes mail.
 """
 import base64
 import hashlib
@@ -20,12 +20,13 @@ CLIENT, SECRET = os.environ.get("HR_MS_CLIENT_ID", ""), os.environ.get("HR_MS_SE
 TENANT = os.environ.get("HR_MS_TENANT", "")
 LOGIN, GRAPH = "https://login.microsoftonline.com", "https://graph.microsoft.com/v1.0"
 FILES = {".pdf", ".docx", ".doc"}
-MOST = 200  # messages in one check; the next check continues
+MOST = 200  # new messages in one check; the next check continues
+BACK = 60  # days: how old a message can be when a person moves it to the folder
 
 # The token is useless without HR_MS_SECRET, and that is not in the database.
 TABLES = """
     CREATE TABLE IF NOT EXISTS outlook(user INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, address TEXT, shared TEXT, token TEXT,
-        folder TEXT, folder_name TEXT, begin TEXT, since TEXT, checked TEXT, problem TEXT);
+        folder TEXT, folder_name TEXT, begin TEXT, checked TEXT, problem TEXT);
     CREATE TABLE IF NOT EXISTS mail_seen(user INTEGER REFERENCES users(id) ON DELETE CASCADE, message TEXT, PRIMARY KEY(user, message));"""
 
 _waiting: dict[str, dict] = {}  # sign-ins that started, by state
@@ -97,7 +98,7 @@ def finish(con, user_id: int, state: str, code: str) -> None:
     address = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4))).get("preferred_username", "")
     since = (datetime.now(timezone.utc) - timedelta(days=w["days"])).strftime("%Y-%m-%dT%H:%M:%SZ")
     disconnect(con, user_id)
-    con.execute("INSERT INTO outlook(user, address, shared, token, begin, since) VALUES (?,?,?,?,?,?)", (user_id, address, w["shared"], t["refresh_token"], since, since))
+    con.execute("INSERT INTO outlook(user, address, shared, token, begin) VALUES (?,?,?,?,?)", (user_id, address, w["shared"], t["refresh_token"], since))
     _access[user_id] = t["access_token"], time.time() + t["expires_in"] - 120
 
 
@@ -144,16 +145,18 @@ def folders(con, user_id: int) -> list[dict]:
     return [{"id": "inbox", "name": "Inbox"}, *inside, *({"id": f["id"], "name": f["displayName"]} for f in _list(f"{base}/mailFolders{pick}", token) if f["displayName"] != "Inbox")]
 
 
-def check(con, user_id: int, keep) -> None:
-    """Give each new attachment to keep(message, file name, data). data is None for a file that the app does not read."""
+def check(con, user_id: int, keep) -> int:
+    """Give each new attachment to keep(message, file name, data). data is None for a file that the app cannot read.
+    Return how many new messages were in the folder."""
     if not _busy.acquire(timeout=60):
         raise Problem("I am reading mail now. Please try again in a minute.")
     try:
         box, base = _box(con, user_id)
         if not box["folder"]:
             raise Problem("Please choose a folder first.")
+        new = 0
         try:
-            _read(con, box, base, keep)
+            new = _read(con, box, base, keep)
             problem = None
         except Problem as e:
             problem = str(e)
@@ -162,14 +165,17 @@ def check(con, user_id: int, keep) -> None:
                     con.execute("UPDATE outlook SET token = NULL WHERE user = ?", (user_id,))
         with con:
             con.execute("UPDATE outlook SET checked = ?, problem = ? WHERE user = ?", (datetime.now().isoformat(timespec="seconds"), problem, user_id))
+        return new
     finally:
         _busy.release()
 
 
-def _read(con, box, base: str, keep) -> None:
+def _read(con, box, base: str, keep) -> int:
     token = _fresh(con, box)
-    query = urllib.parse.urlencode({  # Graph wants the sort field first in the filter
-        "$filter": f"receivedDateTime ge {box['since']} and hasAttachments eq true", "$orderby": "receivedDateTime", "$top": 50,
+    # Always look at the whole time, not only after the last message: people move older messages to the folder.
+    since = max(box["begin"], (datetime.now(timezone.utc) - timedelta(days=BACK)).strftime("%Y-%m-%dT%H:%M:%SZ"))
+    query = urllib.parse.urlencode({  # "hasAttachments" is not used: it is false for the PDF files that Apple Mail puts inside a message
+        "$filter": f"receivedDateTime ge {since}", "$orderby": "receivedDateTime", "$top": 200,
         "$select": "id,subject,from,receivedDateTime,bodyPreview,webLink"}, quote_via=urllib.parse.quote)
     new = 0
     for m in _list(f"{base}/mailFolders/{urllib.parse.quote(box['folder'])}/messages?{query}", token):
@@ -178,10 +184,11 @@ def _read(con, box, base: str, keep) -> None:
         where = f"{base}/messages/{urllib.parse.quote(m['id'])}/attachments"
         found = []
         for a in _list(where + "?$select=id,name,size,isInline", token):
-            if a.get("isInline") or not a.get("@odata.type", "").endswith("fileAttachment"):
-                continue
             name = re.sub(r"[\x00-\x1f/\\]", "_", a.get("name") or "file")
-            wanted = os.path.splitext(name)[1].lower() in FILES and a.get("size", 0) <= 15 * 1024 * 1024
+            readable = os.path.splitext(name)[1].lower() in FILES
+            if a.get("isInline") and not readable:  # a logo or a picture in the text
+                continue
+            wanted = readable and a.get("size", 0) <= 15 * 1024 * 1024 and a.get("@odata.type", "").endswith("fileAttachment")
             found.append((name, _send(f"{where}/{urllib.parse.quote(a['id'])}/$value", token) if wanted else None))
         sender = (m.get("from") or {}).get("emailAddress", {})
         message = {"subject": m.get("subject") or "", "preview": m.get("bodyPreview") or "", "link": m.get("webLink") or "", "date": m["receivedDateTime"],
@@ -190,10 +197,10 @@ def _read(con, box, base: str, keep) -> None:
             for name, data in found:
                 keep(message, name, data)
             con.execute("INSERT INTO mail_seen VALUES (?,?)", (box["user"], m["id"]))
-            con.execute("UPDATE outlook SET since = ? WHERE user = ? AND folder = ?", (m["receivedDateTime"], box["user"], box["folder"]))
         new += 1
         if new == MOST:
-            return
+            break
+    return new
 
 
 # ---------- which job, and is it a resume ----------

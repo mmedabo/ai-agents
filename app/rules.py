@@ -3,6 +3,7 @@ import json
 import re
 from contextvars import ContextVar
 from functools import lru_cache
+from itertools import takewhile
 from pathlib import Path
 
 import numpy as np
@@ -404,8 +405,11 @@ def stand_out(people: list[dict]) -> None:
 # ---------- job description -> suggested requirements ----------
 
 _NICE_CUE = re.compile(r"nice[- ]to[- ]have|preferred|preferabl|advantage|a plus|bonus|desirable|good to have|优先|加分", re.I)
+_HEAD_WORDS = re.compile(r"\b(?:qualifications?|requirements?|skills?|experiences?|attributes?|criteria|competenc(?:y|ies)|the|and|but|not|would|will|are|is|be|if|you|have|has|following|other|additional|required|essential)\b", re.I)
 _REQ_HEAD = re.compile(r"^\W*(?:job )?(?:requirements?|qualifications?|must[- ]haves?|what (?:we|you).{0,30}(?:need|look|bring|have).*|who you are|skills.*|任职要求|岗位要求)\W*$", re.I)
 _OTHER_HEAD = re.compile(r"^\W*(?:job )?(?:responsibilit.*|duties.*|what you.ll do|the role|about .*|benefits.*|what we offer.*|职责|岗位职责)\W*$", re.I)
+# Words that stand over a job text, but do not name the job.
+_NO_TITLE = re.compile(r"^\W*(?:full |the )?(?:job|role|position|work)?\s*(?:descriptions?|details?|summary|overview|information|purpose|advert\w*|posting|title)\W*$|^\W*(?:about\b.*|we are hiring.*|now hiring.*|urgent.*|apply now.*|company\b.*|location\b.*|salary\b.*|职位描述|岗位描述|工作内容)$", re.I)
 _VAGUE = {"Administration", "Strategy", "Stakeholder management", "Finance", "Testing", "Maintenance", "Deployment", "Training", "Legal", "Events"}
 
 
@@ -413,7 +417,11 @@ def suggest(text: str) -> dict:
     """Read a job description, or one short line such as 'Buyer, Singapore, 2 to 5 years, must have Excel'."""
     text = text.strip()
     lines = [l.strip() for l in text.split("\n") if l.strip()]
-    title = re.sub(r"(?i)^(?:job title|position|role|职位)\s*[:：]\s*", "", re.split(r",|\s[|–-]\s", lines[0])[0]).strip()[:80] if lines else "New job"
+    named = next((l for l in lines[:8] if re.match(r"(?i)(?:job title|position|role|职位)\s*[:：]\s*\S", l)), None)
+    first = named or next((l for l in takewhile(lambda l: not _REQ_HEAD.match(l), lines[:8]) if len(l) <= 90 and not l.endswith((".", "。", ":", "：")) and not _NO_TITLE.match(l) and not _OTHER_HEAD.match(l)), None)
+    if len(lines) == 1:
+        first = lines[0]
+    title = re.sub(r"(?i)^(?:job title|position|role|职位)\s*[:：]\s*", "", re.split(r",|\s[|–-]\s", first)[0]).strip()[:80] if first else "New job"
     out: list[dict] = []
 
     def add(group, phrase):
@@ -435,13 +443,12 @@ def suggest(text: str) -> dict:
                 add(group, phrase)
         return {"title": title, "criteria": out}
 
-    has_req = any(_REQ_HEAD.match(l) or _NICE_CUE.search(l) and len(l) < 40 for l in lines)
+    has_req = any(_REQ_HEAD.match(l) for l in lines)
     section = None if has_req else "must"
     for line in lines[1:]:
-        if len(line) < 60 and _NICE_CUE.search(line) and not line.endswith("."):
+        if _NICE_CUE.search(line) and not re.search(r"\w{3,}", _HEAD_WORDS.sub(" ", _NICE_CUE.sub(" ", line))):  # a heading: "Preferred qualifications"
             section = "nice"
-            if len(line) < 30:
-                continue
+            continue
         elif _REQ_HEAD.match(line):
             section = "must"
             continue
@@ -469,4 +476,4 @@ def suggest(text: str) -> dict:
             if name not in _VAGUE and find([name, *[t for t in terms if t[0] != "~"]], rest):
                 add(group, name)
     must, nice = [c for c in out if c["group"] == "must"], [c for c in out if c["group"] == "nice"]
-    return {"title": title, "criteria": must[:6] + nice[:5]}
+    return {"title": title, "criteria": must[:9] + nice[:9]}

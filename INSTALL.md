@@ -123,8 +123,11 @@ The app looks into the folder every 5 minutes. To look every minute, add `HR_MAI
 | The file | What the app does |
 |---|---|
 | A resume, and the email names an open job | Puts it on the desk for that job |
+| A resume, and you have only one open job | Puts it on the desk for that job |
 | A resume, but the job is not clear | Asks you on the home page |
 | Not a resume, or another file type | Does not keep it. It is in the list "files that I did not use" |
+
+The app reads every email in the folder that came after you connected, and the days before that you chose. You can move an older email to the folder later, up to 60 days back.
 
 The app reads attachments only. If a portal sends a link and no file, set the portal to send the resume, or download the file.
 

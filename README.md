@@ -85,4 +85,5 @@ You can also write these settings to a file `.env` beside this file. Git ignores
 ```
 pip install -r requirements-dev.txt
 python -m pytest
+node tests/browser.mjs           # needs Playwright: uses the app with real key presses and mouse clicks
 ```

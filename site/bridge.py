@@ -98,7 +98,7 @@ os.environ.setdefault("HR_DATA", "/data")
 from app import server  # noqa: E402
 
 
-def handle(method, path, body="", text="", files=(), positions=1):
+def handle(method, path, body="", text="", files=(), positions=1, title=""):
     """Return (status, media type, bytes)."""
     for m, pattern, function in ROUTES:
         found = pattern.match(path) if m == method else None
@@ -111,7 +111,7 @@ def handle(method, path, body="", text="", files=(), positions=1):
             elif isinstance(p.annotation, type) and issubclass(p.annotation, BaseModel):
                 values[name] = p.annotation(**json.loads(body))
             else:
-                values[name] = {"text": text, "file": uploads[0] if uploads else None, "files": uploads, "request": REQUEST, "positions": positions}[name]
+                values[name] = {"text": text, "file": uploads[0] if uploads else None, "files": uploads, "request": REQUEST, "positions": positions, "title": title}[name]
         try:
             out = function(**values)
         except HTTPException as e:
