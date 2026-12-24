@@ -196,7 +196,7 @@ function point(id) {
   all.forEach(x => x.classList.toggle("on", m.includes(x)))
   if (innerWidth > 1020) m[0]?.scrollIntoView({block: "center", behavior: calm() ? "auto" : "smooth"})
 }
-const seeButton = kind => S.me.role === "admin" && !looks && !job.filled && S.jobs.find(j => j.id === job.id)?.listed > 0 && h("button." + kind, {onclick: seenBy}, "What management sees")
+const seeButton = kind => S.me.role === "admin" && !S.me.demo && !looks && !job.filled && S.jobs.find(j => j.id === job.id)?.listed > 0 && h("button." + kind, {onclick: seenBy}, "What management sees")
 function one() {
   if (!people.length) return [h("section.done", {}, h("h1", {}, looks ? "Nobody here yet." : reading?.job === job.id ? "Reading…" : "An empty desk."), h("p", {}, looks ? "HR did not send anybody for this job yet." : reading?.job === job.id ? "I read your files now. The people show here in a moment." : "Drop the resumes for this job here. PDF and Word files are fine."),
     h("div.row", {}, !looks && h("button.btn.big", {onclick: () => $("files").click()}, "Add resumes"), !looks && h("button.btn.big.quiet", {onclick: guard(() => go(job.id, true))}, "What do we look for?"), seeButton("btn.big.quiet")))]
