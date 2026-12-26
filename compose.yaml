@@ -8,6 +8,7 @@ services:
       HR_MS_TENANT: ${HR_MS_TENANT:-}
       HR_MS_CLIENT_ID: ${HR_MS_CLIENT_ID:-}
       HR_MS_SECRET: ${HR_MS_SECRET:-}
+      HR_GEMINI_KEY: ${HR_GEMINI_KEY:-}
     volumes:
       - ./data:/data
   web:

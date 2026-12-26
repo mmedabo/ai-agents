@@ -1,6 +1,6 @@
 # Resume desk
 
-This app sorts resumes for a job and shows the reason for each result. It runs on one computer. It sends no resume out and needs no AI account. It can take resumes out of Outlook, if you allow that.
+This app sorts resumes for a job and shows the reason for each result. It runs on one computer. It needs no AI account, and it sends no resume out. It can take resumes out of Outlook, if you allow that.
 
 ## Start
 
@@ -74,6 +74,20 @@ With **Also people who can learn the job**, a person who misses something is *Ma
 
 A need that a resume cannot answer, such as "willing to travel", gives a question and never changes the result.
 
+## A second opinion from Gemini, if you want it
+
+The app works without an AI service. With a key for the Gemini API, HR and employees also see the button **Ask Gemini**:
+
+- Gemini looks for a line in the resume that answers an open point. A person then says **Yes, it is met** or **This proves nothing**.
+- Gemini reads scanned PDF files. After that, the fixed rules check the text as usual.
+- Gemini never changes a result. A line that is not in the resume does not count.
+
+**Caution: the text of the resume goes to Google.** The app first takes out everything above the first heading, the name, the email address, the phone number, private facts and the references. A scan goes there as a whole file. With a free key, Google can use the text for its own products. Do not use a free key for real people.
+
+1. Make a key for the Gemini API in Google AI Studio.
+2. Write this line into the file `.env` beside this file: `HR_GEMINI_KEY=your-key`
+3. Start the app again.
+
 ## Settings
 
 | Variable | Use | Default |
@@ -82,6 +96,8 @@ A need that a resume cannot answer, such as "willing to travel", gives a questio
 | `HR_DATA` | Database and stored files | `client-data/app` |
 | `HR_COMPANY` | First company rules. After a change in the app, the app uses its own copy. | `client-data/company.json` |
 | `HR_LOGIN` | `on`: people sign in with an account | off on this computer, always on for a server |
+| `HR_GEMINI_KEY` | Key for the Gemini API. Without it, no text goes to Google. | off |
+| `HR_GEMINI_MODEL` | Gemini model | `gemini-flash-latest` |
 | `PORT` | Port | `8000` |
 | `HR_HOST` | Address where the app answers | `127.0.0.1`, this computer only |
 | `HR_HTTPS` | Set to `1` behind a proxy that gives https | off |

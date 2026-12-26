@@ -149,8 +149,10 @@ def tidy_trials(con, job_id: int) -> None:
 # ---------- ask, and say yes or no ----------
 
 def ask(con, user_id: int, job_id: int | None, change: dict, text: str) -> int:
-    """Ask for a new job (no job_id) or for a change. A newer request for the same job takes the place of the older one."""
+    """Ask for a new job (no job_id) or for a change. A second request for the same job joins the first one, while that one waits."""
     if job_id:
+        if first := con.execute("SELECT change, note FROM requests WHERE user = ? AND job = ? AND state = 'waiting'", (user_id, job_id)).fetchone():
+            change, text = {**json.loads(first["change"]), **change}, " ".join(t for t in (first["note"], text.strip()) if t)
         change = {k: v for k, v in change.items() if difference(get(con, job_id), {k: v})}
         if not change:
             raise HTTPException(400, "Nothing is different from the shared job.")

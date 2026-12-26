@@ -43,5 +43,6 @@ function howItWorks() {
     h("h2", {}, "The groups"), h("dl.groups", {}, GROUPS.map(([k, t]) => [h("dt", {}, h("span.pen.c-" + TINT[k], {}, SAID[k])), h("dd", {}, t)])),
     h("p.lead", {}, "The app never decides. It reads what the resume says, and a person decides. It does not use age, gender, race, religion, marital status, nationality or a photo."),
     h("p.lead", {}, "The points only set the order inside a group: 50 for the must-haves, 30 for what helps, 20 for the work background."),
+    h("h2", {}, "Where the resumes stay"), h("p.lead", {}, "The resumes stay in this app. Fixed rules read them. " + (S.gemini ? "Only when a person clicks “Ask Gemini”, the text of that resume goes to Google, without the name, the email address and the phone number. A scan goes as a whole file." : "No outside AI service sees them.")),
     S.me.role !== "viewer" && [h("h2", {}, "Quick replies"), h("p.lead", {}, "Type them at the bottom of the page with all people."), h("dl.replylist", {}, REPLIES.map(([k, t]) => [h("dt", {}, h("kbd", {}, k)), h("dd", {}, t)]))])]
 }

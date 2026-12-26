@@ -21,7 +21,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from pydantic import BaseModel
 
-from . import ask, jobs, login, model, outlook, reader, rules, summary
+from . import ask, gemini, jobs, login, model, outlook, reader, rules, summary
 from .resume import LANGUAGES, LEVELS, PLACES, Resume
 
 ROOT = Path(__file__).parent.parent
@@ -70,7 +70,7 @@ def start() -> None:
         con.executescript(login.TABLES + outlook.TABLES + jobs.TABLES + """
             CREATE TABLE IF NOT EXISTS resumes(id INTEGER PRIMARY KEY, job INTEGER REFERENCES jobs(id) ON DELETE CASCADE,
                 owner INTEGER REFERENCES users(id) ON DELETE CASCADE, filename TEXT, sha TEXT, received TEXT, text TEXT, starts TEXT, vectors BLOB,
-                decision TEXT, decided TEXT, said TEXT, origin TEXT, removed INTEGER DEFAULT 0, sender INTEGER REFERENCES users(id) ON DELETE SET NULL, UNIQUE(job, owner, sha));
+                decision TEXT, decided TEXT, said TEXT, origin TEXT, removed INTEGER DEFAULT 0, sender INTEGER REFERENCES users(id) ON DELETE SET NULL, gemini TEXT, UNIQUE(job, owner, sha));
             CREATE TABLE IF NOT EXISTS answers(job INTEGER REFERENCES jobs(id) ON DELETE CASCADE, sha TEXT, value TEXT, note TEXT, name TEXT, at TEXT, PRIMARY KEY(job, sha));
             CREATE TABLE IF NOT EXISTS confirmed(resume INTEGER REFERENCES resumes(id) ON DELETE CASCADE, key TEXT, value INTEGER, PRIMARY KEY(resume, key));
             CREATE TABLE IF NOT EXISTS loose(id INTEGER PRIMARY KEY, user INTEGER REFERENCES users(id) ON DELETE CASCADE, filename TEXT, sha TEXT,
@@ -82,7 +82,7 @@ def start() -> None:
             con.execute("ALTER TABLE outlook ADD COLUMN note TEXT")
         jobs.upgrade(con)
         have = {c["name"] for c in con.execute("PRAGMA table_info(resumes)")}
-        for column in {"decision", "decided", "said", "origin"} - have:
+        for column in {"decision", "decided", "said", "origin", "gemini"} - have:
             con.execute(f"ALTER TABLE resumes ADD COLUMN {column} TEXT")
         if "sender" not in have:
             con.execute("ALTER TABLE resumes ADD COLUMN sender INTEGER REFERENCES users(id) ON DELETE SET NULL")
@@ -151,6 +151,15 @@ def drop_files(con, shas) -> None:
                 path.unlink(missing_ok=True)
 
 
+def for_model(text: str) -> tuple[str, bytes | None]:
+    """The lines that the small language model compares later, and their vectors."""
+    if not text or not model.ready():
+        return "[]", None
+    resume = Resume(text)
+    starts = rules.lines_for_model(resume)
+    return json.dumps(starts), model.embed([resume.line_at(s).text for s in starts]).tobytes() if starts else None
+
+
 def take_in(con, job_id: int, owner: int, filename: str, data: bytes, origin: str | None = None, by_hand: bool = False) -> bool:
     """Store one resume. Return False when this person already has the same file in this job.
     A deleted resume comes back only when a person adds it by hand."""
@@ -161,16 +170,11 @@ def take_in(con, job_id: int, owner: int, filename: str, data: bytes, origin: st
     path = DATA / "files" / (sha + Path(filename).suffix.lower())
     path.write_bytes(data)
     text = reader.read(path) if path.suffix in reader.READABLE else ""
-    starts, blob = [], None
-    if text and model.ready():
-        resume = Resume(text)
-        starts = rules.lines_for_model(resume)
-        if starts:
-            blob = model.embed([resume.line_at(s).text for s in starts]).tobytes()
+    starts, blob = for_model(text)
     if old:
         con.execute("DELETE FROM resumes WHERE id = ?", (old["id"],))
     con.execute("INSERT INTO resumes(job, owner, filename, sha, received, text, starts, vectors, origin) VALUES (?,?,?,?,?,?,?,?,?)",
-                (job_id, owner, filename, sha, datetime.now().isoformat(timespec="seconds"), text, json.dumps(starts), blob, origin))
+                (job_id, owner, filename, sha, datetime.now().isoformat(timespec="seconds"), text, starts, blob, origin))
     return True
 
 
@@ -239,6 +243,11 @@ UNREAD = {"tier": "unread", "score": None, "checks": [], "flags": [], "notes": [
           "top": "", "gap": "The file cannot be read", "action": summary.ACTION["unread"], "met": 0, "musts": 0, "firm": 0, "firms": 0}
 
 
+def is_open(c: dict) -> bool:
+    """A need of the job that the resume does not answer clearly."""
+    return c["group"] != "company" and c["kind"] != "ask" and c["status"] in ("partly", "missing")
+
+
 def results(con, job: dict, owner: int, one: int | None = None, listed: bool = False) -> tuple[list[dict], dict[int, Resume]]:
     """The people of one HR user, sorted, with the reasons. With one: only that resume."""
     use_words(con, owner)
@@ -259,6 +268,12 @@ def results(con, job: dict, owner: int, one: int | None = None, listed: bool = F
         starts = json.loads(row["starts"])
         vectors = (starts, np.frombuffer(row["vectors"], np.float32).reshape(len(starts), -1)) if row["vectors"] and model.ready() else None
         result = rules.screen(r, job["criteria"], company_rules, job["off"], marks.get(row["id"], {}), vectors, job["trainable"])
+        second = json.loads(row["gemini"] or "{}")
+        for c in result["checks"]:  # what Gemini found. It changes nothing until a person says yes.
+            if is_open(c) and c["key"] in second.get("points", {}):
+                c["gemini"] = second["points"][c["key"]] or {}
+        if second.get("scan"):
+            result["flags"].insert(0, "Gemini read this scan. Compare important lines with the original file.")
         people.append({**base, "name": r.name, "text": r.shown, "heads": [l.start for l in r.lines if l.heading], **result, **summary.about(r, result, job["place"])})
     order = list(TIERS)
     people.sort(key=lambda p: (order.index(p["tier"]), -(p["score"] or 0), p["name"]))
@@ -540,7 +555,7 @@ def all_jobs(con, user_id: int | None = None) -> list[dict]:
 def state(request: Request):
     with closing(db()) as con:
         user, today = me(request, con), datetime.now().date().isoformat()
-        common = {"me": user, "requests": jobs.requests(con, user), "company": company(con), "reasons": jobs.REASONS}
+        common = {"me": user, "requests": jobs.requests(con, user), "company": company(con), "reasons": jobs.REASONS, "gemini": gemini.ready()}
         if user["role"] == "viewer":
             return {**common, "jobs": [{**j, "count": j["listed"], "today": 0, "waiting": j["listed"] - j["answered"], "asking": 0} for j in all_jobs(con)]}
         for row in con.execute("SELECT id FROM jobs").fetchall():
@@ -634,7 +649,7 @@ def show_job(job_id: int, request: Request, view: str = ""):
             # the word group that HR can add to by marking words in a resume
             c["teach"] = (c["name"] if req["kind"] == "skill" else req["topic"] if req["kind"] == "years" else "").split(" or ")[0]
         return {"job": job, "people": people, "note": summary.batch(people) if people else "", "best": summary.best(people), "ideas": rules.ideas(job["title"], job["criteria"]),
-                "history": jobs.history(con, job_id), "asked": next((q for q in jobs.requests(con, user) if q["job"] == job_id and q["state"] == "waiting"), None)}
+                "history": jobs.history(con, job_id), "asked": next((q for q in jobs.requests(con, user) if q["job"] == job_id and q["state"] == "waiting"), None) if user["role"] == "employee" else None}
 
 
 def read_criteria(criteria: list[dict]) -> list[dict]:
@@ -813,7 +828,7 @@ def delete_resume(resume_id: int, request: Request):
     """Delete the content of a resume. Keep only its fingerprint, so the folder scan does not add it again."""
     with closing(db()) as con, con:
         sha = own_resume(con, resume_id, request.state.user)["sha"]
-        con.execute("UPDATE resumes SET removed = 1, decision = NULL, origin = NULL, text = '', filename = '', starts = '[]', vectors = NULL WHERE id = ?", (resume_id,))
+        con.execute("UPDATE resumes SET removed = 1, decision = NULL, origin = NULL, text = '', filename = '', starts = '[]', vectors = NULL, gemini = NULL WHERE id = ?", (resume_id,))
         con.execute("DELETE FROM confirmed WHERE resume = ?", (resume_id,))
         drop_files(con, [sha])
     return {"ok": True}
@@ -853,6 +868,52 @@ def confirm(resume_id: int, body: Confirm, request: Request):
     return {"ok": True}
 
 
+# ---------- Gemini ----------
+
+@app.exception_handler(gemini.Problem)
+async def gemini_problem(_, error):
+    return JSONResponse({"detail": str(error)}, 400)
+
+
+@app.post("/api/resumes/{resume_id}/gemini")
+def second_opinion(resume_id: int, request: Request):
+    """Gemini reads a scan, or looks for proof of the open points. A person says yes or no to each line."""
+    if not gemini.ready():
+        raise HTTPException(400, "Gemini is off. README.md shows how to switch it on.")
+    with closing(db()) as con:
+        user = me(request, con)
+        row = own_resume(con, resume_id, user)
+        job = jobs.get_open(con, row["job"], user["id"])
+        [person], resumes = results(con, job, user["id"], resume_id)
+    if not row["text"]:
+        if not row["filename"].lower().endswith(".pdf"):
+            raise HTTPException(400, "Gemini reads only PDF files. Save this file as PDF, and add it again.")
+        text = gemini.read_scan((DATA / "files" / (row["sha"] + ".pdf")).read_bytes())
+        with closing(db()) as con, con:
+            con.execute("UPDATE resumes SET text = ?, starts = ?, vectors = ?, gemini = ? WHERE id = ? AND NOT removed", (text, *for_model(text), json.dumps({"scan": True}), resume_id))
+        return {"read": True, "found": 0}
+    points = {c["key"]: f"Speaks {c['label']}" if c["kind"] == "language" else c["label"] for c in person["checks"] if is_open(c)}
+    found = gemini.look(resumes[resume_id], job["title"], points) if points else {}
+    keep_findings(resume_id, found)
+    return {"read": False, "found": sum(f is not None for f in found.values())}
+
+
+@app.delete("/api/resumes/{resume_id}/gemini")
+def no_proof(resume_id: int, key: str, request: Request):
+    """The person says: this line proves nothing. The point stays open."""
+    with closing(db()) as con:
+        own_resume(con, resume_id, request.state.user)
+    keep_findings(resume_id, {key: None})
+    return {"ok": True}
+
+
+def keep_findings(resume_id: int, found: dict) -> None:
+    with closing(db()) as con, con:
+        con.execute("BEGIN IMMEDIATE")
+        saved = json.loads(con.execute("SELECT gemini FROM resumes WHERE id = ?", (resume_id,)).fetchone()[0] or "{}")
+        con.execute("UPDATE resumes SET gemini = ? WHERE id = ? AND NOT removed", (json.dumps({**saved, "points": {**saved.get("points", {}), **found}}), resume_id))
+
+
 class Decide(BaseModel):
     decision: str | None
 
@@ -882,8 +943,8 @@ def pass_to_hr(con, job: dict, row: sqlite3.Row, user: dict, send: bool) -> None
     hr = con.execute("SELECT id FROM users WHERE role IN ('admin', 'hr') ORDER BY id = ? DESC, id LIMIT 1", (job["creator"],)).fetchone()
     if not hr:
         raise HTTPException(400, "There is no HR person yet.")
-    copy = con.execute("""INSERT OR IGNORE INTO resumes(job, owner, filename, sha, received, text, starts, vectors, origin, sender)
-        SELECT job, ?, filename, sha, ?, text, starts, vectors, origin, ? FROM resumes WHERE id = ?""", (hr["id"], jobs.now(), user["id"], row["id"]))
+    copy = con.execute("""INSERT OR IGNORE INTO resumes(job, owner, filename, sha, received, text, starts, vectors, origin, gemini, sender)
+        SELECT job, ?, filename, sha, ?, text, starts, vectors, origin, gemini, ? FROM resumes WHERE id = ?""", (hr["id"], jobs.now(), user["id"], row["id"]))
     if copy.rowcount:  # what the employee asked the person already
         con.execute("INSERT INTO confirmed SELECT ?, key, value FROM confirmed WHERE resume = ?", (copy.lastrowid, row["id"]))
 

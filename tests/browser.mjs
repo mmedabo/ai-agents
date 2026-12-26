@@ -1,8 +1,9 @@
 // Uses the app like a person: only real key presses and mouse clicks, in every field and on every button.
-// Four apps run side by side: three for the profiles without sign-in, and one for the accounts with sign-in.
+// Five apps run side by side: four for the profiles without sign-in, and one for the accounts with sign-in.
 // Needs Node and Playwright.   node tests/browser.mjs
 import {createRequire} from "node:module"
 import {spawn, execFileSync} from "node:child_process"
+import {createServer} from "node:http"
 import {mkdtempSync, readdirSync} from "node:fs"
 import {tmpdir} from "node:os"
 import {join} from "node:path"
@@ -36,8 +37,8 @@ async function app(port, env) {
 }
 
 // ---------- the three profiles ----------
-async function office(port) {
-  const desk = await app(port, {HR_LOGIN: ""}), p = await desk.visit()
+async function office(port, env) {
+  const desk = await app(port, {HR_LOGIN: "", HR_GEMINI_KEY: "", ...env}), p = await desk.visit()
   const as = async who => { await p.click(`.seats-small button:has-text("${who}")`); await settle(p) }, home = async () => { await p.click(".home"); await p.waitForSelector(".jobs"); await settle(p) }
   const openJob = async title => { await p.click(`button.job:has-text("${title}")`); await p.waitForSelector(".wish"); await settle(p) }, say = async words => { await type(p, "#say", words); await p.keyboard.press("Enter"); await p.waitForTimeout(700) }
   const zone = n => text(p, `.zone >> nth=${n}`), toast = () => text(p, "#toast"), names = () => p.locator(".people .name").allInnerTexts()
@@ -145,7 +146,7 @@ async function fromDeskToDesk() {
   await home(); await p.click('a:has-text("Words")'); await p.waitForSelector(".wordlist"); await p.click("#find"); await p.keyboard.type("采购", {delay: 50}); await p.waitForTimeout(500); ok("find a Chinese word", (await text(p, ".wordlist h3")).includes("Procurement")); await p.click("#find"); await p.keyboard.press("ControlOrMeta+A"); await p.keyboard.press("Backspace"); await p.waitForTimeout(500)
   await p.click(".tabs button >> nth=3"); await settle(p); await p.click(".wordrow >> nth=0 >> text=Add a word"); await type(p, "#cw", "hunter"); await p.keyboard.press("Enter"); await shut(p); ok("add a word", (await text(p, ".wordrow >> nth=0")).includes("hunter")); await p.click(".wordrow .mine button"); await p.waitForTimeout(600); ok("remove it", !(await text(p, ".wordrow >> nth=0")).includes("hunter"))
   await p.click("text=Add a need"); await type(p, "#cn", "LoRaWAN"); await type(p, "#cw", "LoRa, 低功耗"); await p.click("dialog .go"); await shut(p); ok("add an own need", /LoRaWAN[\s\S]*LoRa/.test(await text(p, ".wordlist"))); const [md] = await Promise.all([p.waitForEvent("download"), p.click("text=Rules file for Copilot")]); ok("rules file", md.suggestedFilename().endsWith(".md"))
-  await p.click('a:has-text("How it works")'); await p.waitForSelector(".steps"); ok("help for the employee", (await text(p, ".steps")).includes("Send people to HR") && (await text(p, ".replylist")).includes("trainable on")); await as("CEO"); ok("help for the CEO", (await text(p, ".steps")).includes("See who HR chose") && !await p.isVisible(".replylist"))
+  await p.click('a:has-text("How it works")'); await p.waitForSelector(".steps"); ok("help for the employee", (await text(p, ".steps")).includes("Send people to HR") && (await text(p, ".replylist")).includes("trainable on")); await as("CEO"); ok("help for the CEO", (await text(p, ".steps")).includes("See who HR chose") && !await p.isVisible(".replylist") && (await text(p, ".guide")).includes("No outside AI service"))
 
   // a resume of normal length: two pages. On the laptop and on a phone.
   const long = ["Michelle a/p Subramaniam", "Singapore", "+65 9000 0009", "", "WORK EXPERIENCE", ...Array.from({length: 8}, (_, i) => [`Buyer Jan ${2010 + i} - Dec ${2010 + i}`, ...Array.from({length: 9}, (_, k) => `- Procurement and Excel, task ${k + 1} with suppliers in several countries of the region`)]).flat(), "EDUCATION", "Diploma in Business", "LANGUAGES", "English"].join("\n")
@@ -158,6 +159,32 @@ async function fromDeskToDesk() {
   if (await g.isVisible(".arrow")) { await g.evaluate(() => scrollTo(0, 400)); await g.tap(".arrow >> nth=1"); await settle(g); ok("the next person starts at the top", await g.evaluate(() => scrollY) === 0) }
   await g.tap('.seats-small button:has-text("HR")'); await settle(g); await g.tap(".home"); await g.waitForSelector(".jobs"); await g.tap('button.job:has-text("Finance")'); await g.waitForSelector(".people"); await settle(g); await wide("the table"); await g.tap(".people .name >> nth=0"); await g.waitForSelector(".detail"); await wide("an open row")
   await desk.stop()
+}
+
+// ---------- the second opinion of Gemini, against a stand-in for Google ----------
+async function secondOpinion() {
+  const scan = "Grace Wong\nSingapore | grace@example.com\n\nWORK EXPERIENCE\nBuyer, Example Networks Pte Ltd, Jan 2021 - Dec 2024\n- Purchase orders and quotations in Excel\n\nEDUCATION\nDiploma in Business\n\nLANGUAGES\nEnglish (fluent)"
+  let sent = [], tired = false
+  const google = createServer((q, r) => { let body = ""; q.on("data", d => body += d); q.on("end", () => {
+    const part = JSON.parse(body).contents[0].parts[0], say = t => r.end(JSON.stringify({candidates: [{content: {parts: [{text: t}]}, finishReason: "STOP"}]}))
+    sent.push(part)
+    if (tired) { r.statusCode = 429; return r.end("{}") }
+    if (part.inlineData) return say(scan)
+    const [head, resume] = part.text.split("\nRESUME\n"), need = head.match(/^(\d+)\. .*Mandarin/m), line = resume.split("\n").find(l => l.startsWith("- "))
+    say(JSON.stringify({findings: need && line ? [{need: +need[1], quote: line, why: "Look at this line."}] : []}))
+  }) })
+  await new Promise(ready => google.listen(8052, ready))
+  const {desk, p, openJob, toast, names} = await office(8051, {HR_GEMINI_KEY: "a-key", HR_GEMINI_URL: "http://localhost:8052"})
+  await p.click(".seat >> nth=1"); await p.waitForSelector(".hero"); await openJob("Sales Operations")
+  await p.click(".tools >> text=/Ask Gemini about 5 people/"); ok("the box says what leaves the app", /4 resumes goes to Google, without the name[\s\S]*1 scan goes[\s\S]*free key/.test(await text(p, "dialog"))); await p.click("dialog >> text=Cancel"); await shut(p); ok("nothing goes out before a person says so", sent.length === 0)
+  tired = true; await p.click(".tools >> text=Ask Gemini"); await p.click("dialog .go"); await p.waitForFunction(() => /limit/.test(document.querySelector("#toast")?.innerText)); ok("the limit of the key gives a message", (await toast()).includes("0 of 5 people are done")); tired = false; sent = []
+  await p.click(".tools >> text=Ask Gemini"); await p.click("dialog .go"); await p.waitForSelector(".answer"); await settle(p); ok("the list shows the people with something new", /Gemini found \d lines? for \d (person|people)/.test(await text(p, ".answer")) && (await names()).includes("Grace Wong") && !(await names()).includes("Priya Nair"))
+  ok("no name and no email address went out", sent.filter(s => s.text).length > 3 && !sent.some(s => /@example|Aisyah|Marcus/.test(s.text || ""))); await p.click(".answer button"); await settle(p)
+  await p.click('.people .name:has-text("Aisyah")'); await p.click(".found >> text=This proves nothing"); await p.waitForTimeout(700); ok("a line that proves nothing goes away", !await p.isVisible(".found") && (await text(p, ".detail")).includes("does not state how well the person speaks Mandarin"))
+  await p.click('.people .name:has-text("Marcus")'); await p.click('.detail:has(.found) >> text=Read the resume'); await p.waitForSelector(".review .found"); await settle(p); ok("the line is marked on the paper", await p.locator(".sheet mark.c-ask").count() > 0)
+  await p.click(".found >> text=Yes, it is met"); await p.waitForTimeout(700); ok("yes: the need is met", (await text(p, ".verdict")).includes("Also has Mandarin") && !await p.isVisible(".found"))
+  await p.click('a:has-text("How it works"), .home >> nth=0'); await settle(p); await p.click('a:has-text("How it works")'); await p.waitForSelector(".steps"); ok("the help page says what leaves the app", (await text(p, ".guide")).includes("goes to Google"))
+  await desk.stop(); google.close()
 }
 
 // ---------- the accounts, for later ----------
@@ -181,7 +208,7 @@ async function accounts() {
   await office.stop()
 }
 
-await Promise.all([results, onePerson, fromDeskToDesk, accounts].map(part => part().catch(e => { faults.push(`${part.name} stopped: ` + e.message.split("\n").slice(0, 3).join(" ")); console.log("STOPPED", part.name, e.message.slice(0, 400)) })))
+await Promise.all([results, onePerson, fromDeskToDesk, secondOpinion, accounts].map(part => part().catch(e => { faults.push(`${part.name} stopped: ` + e.message.split("\n").slice(0, 3).join(" ")); console.log("STOPPED", part.name, e.message.slice(0, 400)) })))
 await browser.close()
 console.log(`\n${done} checks passed, ${faults.length} faults`); faults.forEach(f => console.log("-", f))
 process.exit(faults.length ? 1 : 0)

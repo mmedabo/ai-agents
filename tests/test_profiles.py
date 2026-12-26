@@ -48,6 +48,20 @@ def desk(tmp_path, monkeypatch):
     return Desk()
 
 
+def test_requests_of_other_people_and_second_requests(desk):
+    url = f"/api/jobs/{desk.job}"
+    desk.employee.post("/api/requests", json={"job": desk.job, "change": {"place": "Malaysia"}, "note": "We move."})
+    desk.employee.post(f"{url}/ask", json={"text": "+ SAP"})
+    assert desk.page(desk.employee)["asked"]["changes"] == [{"sign": "=", "text": "Place: Singapore → Malaysia"}]
+    desk.employee.post(f"{url}/rules", json={"note": "New system."})
+    [waiting] = desk.hr.get("/api/state").json()["requests"]  # both changes, in one request
+    assert waiting["note"] == "We move. New system." and [c["text"] for c in waiting["changes"]] == ["Place: Singapore → Malaysia", "Must-have: SAP"]
+    desk.hr.post(f"{url}/ask", json={"text": "+ Python"})
+    assert desk.page(desk.hr)["job"]["changes"] and desk.page(desk.hr)["asked"] is None  # HR did not ask for it
+    desk.ceo.post(f"/api/requests/{waiting['id']}", json={"yes": True})
+    assert "SAP" in desk.needs(desk.employee) and desk.page(desk.employee)["job"]["place"] == "Malaysia"
+
+
 def test_one_click_opens_a_profile(desk):
     visitor = desk.sit(None)
     me = visitor.get("/api/me").json()

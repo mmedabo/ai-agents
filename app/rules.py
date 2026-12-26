@@ -61,14 +61,28 @@ def core(text: str) -> tuple[str, list[str]]:
     return short, details
 
 
+@lru_cache(20000)
+def _flat(word: str) -> str:
+    return re.sub(r"[\s\-]+", " ", word.lstrip("=~").lower())
+
+
+_index: tuple[dict, dict] = {}, {}  # the words in use, and which group each word belongs to
+
+
 def concept(text: str) -> tuple[str, list[str]] | None:
-    t = re.sub(r"[\s\-]+", " ", simplify(text).lower()).strip()
-    learned = words_in_use.get()
-    groups = [*((n, [*t_, *learned.get(n, [])]) for n, t_ in NARROW.items()), *learned.items()]
-    for name, terms in sorted(groups, key=lambda g: g[0].lower() != t):  # the exact name first: CCNP is CCNP, although it also proves CCNA
-        if t in {re.sub(r"[\s\-]+", " ", x.lstrip("=~").lower()) for x in (name, *terms)}:
-            return name, terms
-    return None
+    """The word group that a text names: "sourcing" belongs to Procurement."""
+    global _index
+    words, groups = _index
+    if words is not words_in_use.get():
+        words, groups = words_in_use.get(), {}
+        every = [*((n, [*t, *words.get(n, [])]) for n, t in NARROW.items()), *words.items()]
+        for name, terms in every:
+            for w in (name, *terms):
+                groups.setdefault(_flat(w), (name, terms))
+        for name, terms in reversed(every):  # the exact name wins: CCNP is CCNP, although it also proves CCNA
+            groups[name.lower()] = name, terms
+        _index = words, groups
+    return groups.get(re.sub(r"[\s\-]+", " ", simplify(text).lower()).strip())
 
 
 def meanings(text: str) -> tuple[str, list[str]]:

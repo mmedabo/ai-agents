@@ -1,4 +1,4 @@
-// The desk: home (the pile), one person at a time, and the boxes. people.js: all people of a job. profiles.js: who sits here. guide.js: words and help.
+// The desk: home (the pile), one person at a time, and the boxes. people.js: all people of a job, and Gemini. profiles.js: who sits here. guide.js: words and help.
 const $ = id => document.getElementById(id)
 // All text goes in as text, never as HTML, because resumes come from strangers.
 function h(tag, props = {}, ...kids) {
@@ -174,7 +174,7 @@ const mailLink = f => /^https:\/\//.test(f.link || "") && h("a.link", {href: f.l
 // The resume with a highlighter stroke on each line that proves something.
 function paper(p) {
   if (!p.text) return [h("div.nm", {}, p.name), h("div", {}, p.verdict)]
-  const heads = new Set(p.heads), proof = p.checks.filter(c => c.start !== null), rows = []
+  const heads = new Set(p.heads), proof = p.checks.map(c => c.gemini?.quote ? {...c, ...c.gemini} : c).filter(c => c.start !== null), rows = []
   let at = 0, stroke = 0, named = false
   for (const line of p.text.split("\n")) {
     const start = at, end = at + line.length, hits = line.trim() ? proof.filter(c => c.start <= start && c.end >= end) : []
@@ -191,7 +191,7 @@ function need(p, c) {
   return h("li.need.c-" + PEN[c.status] + (on ? ".open" : ""), {}, h("button", {"aria-expanded": String(on), onclick: () => { unfold = on ? null : c.id; draw(); if (!on) point(c.id) }},
       h("span.m", {title: WORD[c.status]}, SIGN[c.status]), h("span", {}, c.label), c.group === "nice" && h("small", {}, "nice to have")),
     on && h("div.more", {}, c.why, !looks && !job.filled && (c.confirmed !== null ? h("div.acts", {}, h("button.link", {onclick: answerIt(null)}, "Undo my answer"))
-      : h("div.acts", {}, c.status === "yes" || c.status === "no" ? "Is this wrong?" : "Do you know?", c.status !== "yes" && h("button.btn.pale.small", {onclick: answerIt(true)}, "Yes, it is met"), c.status !== "no" && h("button.btn.pale.small", {onclick: answerIt(false)}, c.status === "yes" ? "It is not met" : "No")))))
+      : h("div.acts", {}, c.status === "yes" || c.status === "no" ? "Is this wrong?" : "Do you know?", c.status !== "yes" && h("button.btn.pale.small", {onclick: answerIt(true)}, "Yes, it is met"), c.status !== "no" && h("button.btn.pale.small", {onclick: answerIt(false)}, c.status === "yes" ? "It is not met" : "No")))), geminiSays(p, c))
 }
 function point(id) {
   const all = [...document.querySelectorAll(".sheet mark")], m = all.filter(m => m.dataset.ids.split(" ").includes(id))
@@ -213,10 +213,10 @@ function one() {
       h("div", {}, h("p.said", {}, h("span.pen.c-" + TINT[p.tier], {}, SAID[p.tier]), p.trainable && [" ", h("span.pen.c-ask", {title: p.trainable}, "Can learn")], looks && p.sender && ` sent by ${p.sender}`),
         h("h1", {id: "name", tabIndex: -1}, p.name), p.line && h("p.line", {}, p.line), said && h("p.told", {}, said)),
       h("p.verdict", {}, p.verdict),
-      !p.text && h("p", {}, h("a.btn", {href: `/api/resumes/${p.id}/file`, target: "_blank", rel: "noopener", "data-name": p.file, style: "display:inline-block;text-decoration:none"}, "Open the file")),
+      !p.text && h("div.row", {}, h("a.btn", {href: `/api/resumes/${p.id}/file`, target: "_blank", rel: "noopener", "data-name": p.file, style: "text-decoration:none"}, "Open the file"), geminiButton([p], "btn.quiet")),
       p.strong.length > 0 && h("div.strong", {}, h("h3", {}, "Strong points"), h("ul", {}, p.strong.slice(0, 3).map(t => h("li", {}, t)))),
       own.length > 0 && h("ul.needs", {}, own.map(c => need(p, c))),
-      job.description && h("p", {}, h("button.link", {onclick: jobText}, "Read the job description")),
+      h("div.acts", {}, job.description && h("button.link", {onclick: jobText}, "Read the job description"), p.text && geminiButton([p])),
       p.asks.length > 0 && p.tier !== "no" && h("div.sticky", {}, h("h3", {}, `Ask ${p.name}`), h("ul", {}, p.asks.slice(0, 4).map(q => h("li", {}, q))), h("button.link", {onclick: e => copy(p.asks.join("\n"), e.target)}, "Copy the questions")),
       !looks && !localStorage.taught && p.text && !p.asks.length && h("p", {}, h("span.pen", {}, "Try this:"), " mark any words in the resume to teach me what they mean."),
       h("details.about", {open: details, ontoggle: e => details = e.target.open}, h("summary", {}, "More about this person"),

@@ -5,6 +5,7 @@ Age, gender, race, religion, marital status, nationality and photos are never re
 import re
 from dataclasses import dataclass, field
 from datetime import date
+from functools import lru_cache
 from pathlib import Path
 
 # Traditional to simplified Chinese, one character for one, so that each place in the text stays the same.
@@ -107,8 +108,13 @@ def term_regex(term: str) -> str:
     return rf"(?<![A-Za-z0-9]){body if exact else f'(?i:{body})'}(?![A-Za-z0-9]){tail}"
 
 
+@lru_cache(4096)
+def _pattern(terms: tuple[str, ...]) -> re.Pattern:
+    return re.compile("|".join(term_regex(t) for t in terms))
+
+
 def find(terms: list[str], text: str) -> list[re.Match]:
-    return list(re.finditer("|".join(term_regex(t) for t in terms), text)) if terms else []
+    return list(_pattern(tuple(terms)).finditer(text)) if terms else []
 
 
 @dataclass
@@ -191,7 +197,9 @@ class Resume:
             plain = re.sub(r"\b(?:a/l|a/p|s/o|d/o)\b|\s@\s", " ", line, flags=re.I)  # normal parts of names in Malaysia and Singapore
             if re.search(r"[\d@:/]|resume|curriculum|\bcv\b|简历|\bapplication\b", plain, re.I) or any(r.match(line) for r in _HEADING.values()):
                 continue
-            if re.fullmatch(r"[\u4e00-\u9fff]{2,4}|[\u4e00-\u9fff]{2,8}[·•][\u4e00-\u9fff]{2,8}", line) or (1 < len(line.split()) <= 9 and len(line) < 60):
+            words = line.split()
+            sentence = len(words) > 4 and sum(w[0].isupper() for w in words) * 2 < len(words)  # "Buyer with ten years of experience"
+            if re.fullmatch(r"[\u4e00-\u9fff]{2,4}|[\u4e00-\u9fff]{2,8}[·•][\u4e00-\u9fff]{2,8}", line) or (1 < len(words) <= 9 and len(line) < 60 and not sentence):
                 return line.title() if line.isupper() else line
         # Some layouts put the name lower on the page. The email address then helps to find it.
         if email := re.search(r"([\w.+-]+)@", self.text):

@@ -12,7 +12,7 @@ There are two ways. Both give the full app, with login, Outlook and saved data.
 3. Check the region (Singapore) and the price, then start. The first build takes some minutes.
 4. Open the service `resume-desk`, then **Logs**. Copy the setup code.
 5. Open the address at the top of the page. It ends in `.onrender.com`. Make the first account with the setup code.
-6. Open a job, click **Change these rules**, and set the countries and languages of your company.
+6. Make a job, click **Company rules**, and set the countries and languages of your company.
 
 For Outlook, follow [Connect Outlook](#connect-outlook). Write the three values in **Environment** and not in a file `.env`. The redirect address is the address of the app, then `/api/outlook/back`.
 
@@ -57,9 +57,10 @@ This guide is for the IT administrator. The app needs one small server.
 | Type of person | What this person can do |
 |---|---|
 | HR, and adds people | Works as HR. Adds and removes people. |
-| HR | Sees and changes all jobs. Sees only their own resumes and results. |
-| May connect Outlook (a check box, for HR people) | Connects a mailbox, so that resumes come by themselves. It is off until you switch it on. |
-| Sees the shortlist only | Follows the open positions. Sees only the people that HR sent to the shortlist. Changes nothing. |
+| HR | Makes and changes jobs for everybody. Sees only their own resumes and results, and the people that employees send. |
+| Employee | Sorts own resumes with the shared rules. Asks for new jobs and other rules. Sends people to HR. |
+| May connect Outlook (a check box, for HR people and employees) | Connects a mailbox, so that resumes come by themselves. It is off until you switch it on. |
+| Management | Follows the open positions. Sees only the people that HR sent to the shortlist, and says who to meet. Says yes or no to requests. |
 
 ## Add the app to Microsoft Teams
 
@@ -109,6 +110,10 @@ The secret has an end date. Make a new one before that date, or the mail reading
 To test with a personal outlook.com account, register the app for **any organizational directory and personal Microsoft accounts**, and use `HR_MS_TENANT=common`.
 
 ### 3. Allow people
+
+On your own computer without sign-in, there is nothing to allow: open the profile **HR**, then click **Outlook** at the top of the first page.
+
+With sign-in:
 
 1. Click your name, then **People who can sign in**.
 2. Select **May connect Outlook** for each person who needs it. If you clear it, the app forgets that mailbox at once.

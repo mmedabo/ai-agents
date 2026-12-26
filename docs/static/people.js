@@ -34,7 +34,7 @@ const firstWords = () => job.description.split("\n").map(l => l.trim()).filter(l
 // Other rules work for this person first. Then HR shares them, or an employee asks for that.
 function tryBar() {
   if (!job.changes.length) return
-  const asks = page.asked
+  const asks = page.asked && job.changes.every(c => page.asked.changes.some(a => a.sign + a.text === c.sign + c.text)) && page.asked
   return h("div.try", {}, h("div", {}, h("b", {}, asks ? "You asked for this change. Until the answer, only you see it." : "Only you see these other rules."), changeList(job.changes)),
     h("div.acts", {}, asks ? h("button.link", {onclick: guard(async () => { await api("requests/" + asks.id, "DELETE"); await refresh() })}, "Take the request back")
       : h("button.btn", {onclick: isHR() ? guard(async () => { await api(`jobs/${job.id}/rules`, "POST", {}); await refresh(); tell("Everybody has these rules now.") }) : askForRules}, isHR() ? "Use them for everybody" : "Ask for approval"),
@@ -70,7 +70,7 @@ function tools() {
   const select = (key, label, options) => h("select", {"aria-label": label, onchange: e => { pick[key] = e.target.value; draw() }}, h("option", {value: ""}, label), options.map(o => Array.isArray(o[1]) ? h("optgroup", {label: o[0]}, o[1].map(([v, t]) => h("option", {value: v, selected: String(pick[key]) === v}, t))) : h("option", {value: o[0], selected: String(pick[key]) === o[0]}, o[1])))
   const needs = people.find(p => p.checks.length)?.checks || [], list = needs.map(c => [c.id, c.label]), shown = chosen().length
   return h("div.tools", {}, h("div.tabline", {}, h("div.tabs", {role: "tablist"}, tab("table", `All ${people.length}`), tab("top", "Top 3"), tab("compare", "Side by side"), tab("board", "By decision")),
-      h("div.acts", {}, h("button.link", {onclick: copyTable}, "Copy table"), h("a.link", {href: `/api/jobs/${job.id}/excel`, "data-name": "results.xlsx"}, "Excel file"))),
+      h("div.acts", {}, geminiButton(people), h("button.link", {onclick: copyTable}, "Copy table"), h("a.link", {href: `/api/jobs/${job.id}/excel`, "data-name": "results.xlsx"}, "Excel file"))),
     /table|top/.test(mode) && h("div.filters", {}, h("input", {type: "search", id: "find", value: pick.text, placeholder: "Find a name or a word in the resumes", "aria-label": "Find", oninput: e => { pick.text = e.target.value; clearTimeout(finding); finding = setTimeout(() => { draw(); const f = $("find"); f?.focus(); f?.setSelectionRange(f.value.length, f.value.length) }, 250) }}),
       select("need", "Every need", [["Is met", list.map(([id, l]) => ["yes:" + id, l])], ["Is open or not met", list.map(([id, l]) => ["not:" + id, l])]]),
       select("choice", "Every decision", [["none", "To read"], ...Object.keys(CHOICE).reverse().map(k => [k, choice(k)])]), select("points", "All points", [["80", "80 or more"], ["60", "60 or more"], ["40", "40 or more"]]),
@@ -124,17 +124,54 @@ async function mark(p, what) {
   tell(what ? `${p.name}: ${choice(what).toLowerCase()}.` : `${p.name}: no decision.`, "Undo", guard(async () => { await api(`resumes/${p.id}/decide`, "POST", {decision: before}); await refresh() }))
 }
 function fullCard(p) {
-  const line = c => h("li.c-" + PEN[c.status], {}, h("span.m", {title: WORD[c.status]}, SIGN[c.status]), h("div", {}, h("b", {}, c.label), c.group === "nice" && h("small", {}, " nice to have"), h("span", {}, c.why)))
+  const line = c => h("li.c-" + PEN[c.status], {}, h("span.m", {title: WORD[c.status]}, SIGN[c.status]), h("div", {}, h("b", {}, c.label), c.group === "nice" && h("small", {}, " nice to have"), h("span", {}, c.why), geminiSays(p, c)))
   const list = (title, items, mark) => items.length > 0 && [h("h3", {}, title), h("ul" + mark, {}, items.map(t => h("li", {}, t)))], of = g => p.checks.filter(c => c.group === g)
   return h("div.detail", {}, p.checks.length > 0 && h("div", {}, h("h3", {}, "What the job needs"), h("ul.proof", {}, [...of("must"), ...of("nice")].map(line)), h("h3", {}, "Company rules"), h("ul.proof", {}, of("company").map(line))),
     h("div", {}, h("p.verdict", {}, p.verdict), list("Strong points", p.strong, ".good"), list("Open points", [...p.gaps, ...p.flags], ".open"), p.tier !== "no" && list(`Ask ${p.name}`, p.asks.slice(0, 4), ".questions"),
       p.breakdown.length > 0 && h("p.fine", {}, partsOf(p)),
-      h("div.acts", {}, h("button.btn", {onclick: () => read(p)}, p.text ? "Read the resume" : "Look at it"), p.asks.length > 0 && p.tier !== "no" && h("button.link", {onclick: e => copy(p.asks.join("\n"), e.target)}, "Copy the questions"))))
+      h("div.acts", {}, h("button.btn", {onclick: () => read(p)}, p.text ? "Read the resume" : "Look at it"), geminiButton([p]), p.asks.length > 0 && p.tier !== "no" && h("button.link", {onclick: e => copy(p.asks.join("\n"), e.target)}, "Copy the questions"))))
 }
 const read = guard(async p => { const id = p.id; history.pushState(null, "", `#job-${job.id}`); view = job.filled ? "all" : "one"; open = id; unfold = null; details = false; await swap(draw); scrollTo(0, 0) })
 async function copy(text, button) {
   try { await navigator.clipboard.writeText(text); button.textContent = "Copied" } catch { tell("The browser did not copy. Mark the text and copy it by hand.") }
 }
+
+// ---------- a second opinion from Gemini ----------
+// Only with a key, and only when a person asks for it. Gemini shows a line of the resume. The person says yes, or that it proves nothing.
+const canAsk = p => p.text ? p.tier !== "no" && p.checks.some(c => c.group !== "company" && c.kind !== "ask" && /partly|missing/.test(c.status) && !c.gemini) : /\.pdf$/i.test(p.file)
+function geminiButton(some, kind = "link") {
+  const ps = some.filter(canAsk)
+  return S.gemini && mayEdit() && ps.length > 0 && h("button." + kind, {onclick: () => askGemini(ps)}, some.length > 1 ? `Ask Gemini about ${plural(ps.length, "person", "people")}` : ps[0].text ? "Ask Gemini about the open points" : "Let Gemini read it")
+}
+function askGemini(ps) {
+  const scans = ps.filter(p => !p.text).length, texts = ps.length - scans, to = job
+  box(h("h2", {}, ps.length > 1 ? `Ask Gemini about ${ps.length} people?` : `Ask Gemini about ${ps[0].name}?`), h("p", {}, "Gemini is an AI service of Google. It looks for lines in the resume that answer the open points. It decides nothing: you say yes or no to each line."),
+    h("ul.sends", {}, texts > 0 && h("li", {}, `The text of ${plural(texts, "resume")} goes to Google, without the name, the email address and the phone number.`), scans > 0 && h("li", {}, `${plural(scans, "scan goes", "scans go")} to Google as a whole file, with the name.`),
+      h("li", {}, "With a free key, Google can use this text for its own products. For real people, use a key with billing, and first ask the person who looks after data protection in your company.")),
+    foot(ps.length > 1 ? `Send ${ps.length} resumes` : "Send this resume", async () => {
+      if (reading) throw new Error("I still read other files. Please wait a moment.")
+      close()
+      let done = 0, lines = 0
+      const some = [], here = () => job?.id === to.id && !looks
+      reading = {job: to.id}
+      try {
+        for (const p of ps) {
+          tell(`Gemini reads ${p.name}: ${done + 1} of ${ps.length}…`, null, null, true)
+          const send = () => api(`resumes/${p.id}/gemini`, "POST"), r = await send(), found = r.read ? (await send()).found : r.found  // a scan: first the text, then the open points
+          done++; lines += found; if (found || r.read) some.push(p.id)
+        }
+      } catch (e) { throw new Error(ps.length > 1 ? `${e.message} ${done} of ${ps.length} people are done.` : e.message) } finally {
+        reading = null
+        if (here() && view === "all" && ps.length > 1 && some.length) { plain(); only = some; answer = lines ? `Gemini found ${plural(lines, "line")} for ${plural(some.length, "person", "people")}. Open a row. Say yes, or say that the line proves nothing.` : "Gemini read the scans. Compare important lines with the original files." }
+        if (here()) await refresh()
+      }
+      if (only && here()) $("toast").hidden = true  // the answer stands over the quick replies
+      else tell(lines ? `Gemini found ${plural(lines, "line")}. Say yes, or say that it proves nothing.` : some.length ? "Gemini read the scan. Compare important lines with the original file." : "Gemini found no proof for the open points. Ask the person.")
+    }))
+}
+const geminiSays = (p, c) => c.gemini?.quote && mayEdit() && h("div.found", {}, h("p", {}, h("b", {}, "Gemini found this line: "), h("q", {}, c.gemini.quote), " ", c.gemini.why), h("div.acts", {},
+  h("button.btn.small", {onclick: guard(async () => { await api(`resumes/${p.id}/confirm`, "POST", {key: c.key, value: true}); await refresh() })}, "Yes, it is met"),
+  h("button.btn.quiet.small", {onclick: guard(async () => { await api(`resumes/${p.id}/gemini?key=${encodeURIComponent(c.key)}`, "DELETE"); await refresh() })}, "This proves nothing")))
 
 // ---------- by decision ----------
 function board() {
