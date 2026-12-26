@@ -43,6 +43,7 @@ def person(client, name, role):
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
+    monkeypatch.setenv("HR_LOGIN", "on")
     monkeypatch.setenv("HR_DATA", str(tmp_path / "data"))
     monkeypatch.setenv("HR_COMPANY", str(tmp_path / "none.json"))
     monkeypatch.setenv("HR_MODEL", str(tmp_path / "none"))
@@ -150,7 +151,8 @@ def test_understand(text, kind, label):
 
 def test_one_line_job():
     got = rules.suggest("Sales Ops Executive, Singapore, 2 to 5 years, Must-Have Excel and procurement, Nice-to-Have Mandarin, Top 5")
-    assert got == {"title": "Sales Ops Executive", "criteria": [{"group": "must", "text": "2 to 5 years"}, {"group": "must", "text": "Excel"}, {"group": "must", "text": "procurement"}, {"group": "nice", "text": "Mandarin"}], "unused": []}
+    assert got == {"title": "Sales Ops Executive", "criteria": [{"group": "must", "text": "2 to 5 years"}, {"group": "must", "text": "Excel"}, {"group": "must", "text": "procurement"}, {"group": "nice", "text": "Mandarin"}], "unused": [],
+                   "place": "Singapore", "department": "Operations"}
 
 
 def test_message_box(client):
@@ -283,13 +285,16 @@ def test_jobs_are_shared_and_results_are_private(client):
     data = (client.cv / "Marcus Lee.pdf").read_bytes()
     assert omar.post(f"/api/jobs/{client.job}/resumes", files=[("files", ("Marcus Lee.pdf", data))]).json()["added"] == 1
     assert len(omar.get(f"/api/jobs/{client.job}").json()["people"]) == 1 and len(client.people()) == 9
-    # words are private too
+    # HR teaches the app for everybody
     status = lambda c: next(x["status"] for p in c.get(f"/api/jobs/{client.job}").json()["people"] if p["name"] == "Marcus Lee" for x in p["checks"] if x["label"] == "Telecom")
     client.post("/api/words", json={"label": "Telecom", "word": "Fabrikam"})
-    assert (status(client), status(omar)) == ("yes", "missing")
-    # a change of the shared job reaches both
+    assert (status(client), status(omar)) == ("yes", "yes")
+    # a quick reply is a try-out: only Omar sees it, until he shares it
     omar.post(f"/api/jobs/{client.job}/ask", json={"text": "add SAP"})
-    assert "SAP" in [c["text"] for c in client.get(f"/api/jobs/{client.job}").json()["job"]["criteria"]]
+    needs = lambda c: [x["text"] for x in c.get(f"/api/jobs/{client.job}").json()["job"]["criteria"]]
+    assert "SAP" in needs(omar) and "SAP" not in needs(client)
+    omar.post(f"/api/jobs/{client.job}/rules", json={})
+    assert "SAP" in needs(client) and omar.get(f"/api/jobs/{client.job}").json()["job"]["changes"] == []
 
 
 def decide(c, name, what):
@@ -346,7 +351,9 @@ def test_viewer_sees_only_the_shortlist_and_changes_nothing(client):
     assert boss.get(f"/api/resumes/{people['Tan Wei Ling']['id']}/file").status_code == 404
     sheet = load_workbook(io.BytesIO(boss.get(f"/api/jobs/{client.job}/excel").content)).active
     assert sheet.max_row == 2
-    assert boss.post(f"/api/jobs/{client.job}/ask", json={"text": "remove excel"}).status_code == 403
+    assert "HR changes the rules" in boss.post(f"/api/jobs/{client.job}/ask", json={"text": "remove excel"}).json()["reply"]
+    assert "Marcus Lee" in boss.post(f"/api/jobs/{client.job}/ask", json={"text": "why 1"}).json()["reply"]
+    assert boss.put(f"/api/jobs/{client.job}", json={"title": "x"}).status_code == boss.put(f"/api/jobs/{client.job}/rules", json={"off": ["U1"]}).status_code == 403
     assert boss.put("/api/company", json=COMPANY).status_code == 403
     assert boss.post(f"/api/jobs/{client.job}/filled", json={"filled": True}).status_code == 403
     decide(client, "Marcus Lee", "no")
@@ -368,7 +375,7 @@ def test_management_follows_the_open_positions(client):
     assert jobs == {"Clerk": (2, 0, 0, 0, 0, "Omar"), "Sales Operations Executive": (3, 1, 9, 1, 0, "Nina")}
     assert "example.com" not in str(boss.get("/api/state").json()["jobs"])
     sheet = load_workbook(io.BytesIO(boss.get("/api/positions/excel").content)).active
-    assert [c.value for c in sheet[3]][:5] == ["Sales Operations Executive", 2, 1, 3, "Open"]
+    assert [c.value for c in sheet[3]][:7] == ["Sales Operations Executive", "Operations", "Singapore", 2, 1, 3, "Open"]
 
 
 def test_a_job_goes_to_the_archive_and_nobody_can_delete_it(client):
@@ -444,7 +451,8 @@ def test_the_job_description_is_kept(client):
     change = lambda **what: client.put(path, json={"title": "DC", "criteria": [], "off": [], "positions": 1, "hired": 0, **what})
     change()  # a change of something else keeps the text
     assert client.get(path).json()["job"]["description"] == PASTED.strip() and client.get(path).json()["job"]["criteria"] == []
-    change(description="Buyer\nRequirements\nExcel\nSAP", read_again=True)
+    change(description="Buyer\nRequirements\nExcel\nSAP")
+    client.put(path + "/rules", json={"read_again": True})
     job = client.get(path).json()["job"]
     assert job["description"].startswith("Buyer") and [c["label"] for c in job["criteria"]] == ["Excel", "SAP"]
     assert "description" not in client.get("/api/state").json()["jobs"][0]
@@ -484,8 +492,7 @@ def test_administrator_sees_what_management_sees(client):
     # the same file from two HR people is one person
     client.post(f"/api/resumes/{client.people()['Marcus Lee']['id']}/decide", json={"decision": "shortlist"})
     assert [p["sender"] for p in seen(grace)] in (["Nina and Omar"], ["Omar and Nina"])
-    # an HR user without the administrator role gets the own page only
-    assert all("sender" not in p for p in seen(omar, "?view=management"))
+    assert len(seen(omar, "?view=management")) == 1
 
 
 def test_people_to_call_are_counted(client):

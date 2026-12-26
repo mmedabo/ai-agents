@@ -1,0 +1,23 @@
+[
+{"when": "sales op|order (?:admin|manage|process|fulfil)|biz ?ops|business operations|sales (?:coordinat|admin|support)", "department": "Operations", "must": ["2 to 5 years in order management or sales operations", "Excel", "Quotation"], "nice": ["Procurement", "CRM", "Mandarin", "Telecom"]},
+{"when": "procure|purchas|buyer|sourcing|采购", "department": "Operations", "must": ["3 years in procurement", "Negotiation", "Excel"], "nice": ["SAP or ERP", "Customs", "Mandarin"]},
+{"when": "logistic|warehouse|supply chain|shipping|inventory|仓库|物流", "department": "Operations", "must": ["2 years in logistics", "Inventory", "Excel"], "nice": ["Customs", "ERP", "Workplace safety"]},
+{"when": "optical|transmission|transport network|dwdm|光传输|光网络", "department": "Engineering", "must": ["3 years in optical transport", "Deployment", "Troubleshooting"], "nice": ["CCNA", "Synchronization", "Mandarin"]},
+{"when": "data ?cent|critical facilit|colocation|数据中心", "department": "Engineering", "must": ["2 years in data center", "Structured cabling", "Server hardware"], "nice": ["CDCP", "Linux", "Preventive maintenance"]},
+{"when": "pre-?sales|solutions? (?:engineer|architect|consult)|售前", "department": "Sales", "must": ["3 years in presales", "Solution design", "Tender"], "nice": ["CCNP", "Telecom", "Mandarin"]},
+{"when": "cyber|security (?:engineer|analyst|manager|officer)|infosec", "department": "IT", "must": ["3 years in cybersecurity", "Firewall", "Risk management"], "nice": ["ISO 27001", "Cloud"]},
+{"when": "network|\\bnoc\\b|网络", "department": "Engineering", "must": ["3 years in network engineering", "CCNA or CCNP", "Troubleshooting"], "nice": ["Firewall", "Network monitoring", "Python"]},
+{"when": "software|developer|programmer|full.?stack|back.?end|front.?end|软件", "department": "IT", "must": ["2 years in software development", "Database"], "nice": ["Python", "Cloud", "Linux"]},
+{"when": "data (?:analyst|scientist|engineer)|business intelligence|analytics", "department": "IT", "must": ["2 years in data analysis", "Excel", "Database"], "nice": ["Power BI", "Python"]},
+{"when": "help ?desk|service desk|it (?:support|executive|officer|manager)|system admin|desktop", "department": "IT", "must": ["1 year in IT support", "Troubleshooting", "Microsoft Office"], "nice": ["Cloud", "Linux", "CCNA"]},
+{"when": "field|install|technician|commission|maintenance", "department": "Engineering", "must": ["1 year in deployment or maintenance", "Troubleshooting", "Diploma"], "nice": ["Structured cabling", "Workplace safety"]},
+{"when": "project|program(?:me)? manager|\\bpmo\\b|项目", "department": "Projects", "must": ["5 years in project management", "Budgeting", "Scheduling"], "nice": ["PMP", "Telecom", "Mandarin"]},
+{"when": "market|brand|content|communications|social media|市场", "department": "Marketing", "must": ["2 years in marketing", "Content writing", "Events"], "nice": ["Market research", "Public relations", "Mandarin"]},
+{"when": "recruit|talent|human resource|\\bhr\\b|people op|payroll|人事|人力", "department": "Human Resources", "must": ["2 years in HR", "Recruitment", "Payroll"], "nice": ["Employment law", "HRIS", "Mandarin"]},
+{"when": "audit", "department": "Finance", "must": ["Degree in Accounting or Finance", "2 years in audit", "Excel"], "nice": ["ACCA", "Compliance", "Tax"]},
+{"when": "account(?:ant|s |ing)|finance|bookkeep|会计|财务", "department": "Finance", "must": ["Degree in Accounting or Finance", "2 years in accounting", "Month-end closing", "Excel"], "nice": ["GST", "SAP or Oracle", "ACCA"]},
+{"when": "legal|counsel|compliance|法务", "department": "Legal", "must": ["Degree in Law", "3 years in legal or compliance", "Contracts"], "nice": ["Data privacy", "Risk management"]},
+{"when": "account manager|key account|sales|business develop|销售|客户经理", "department": "Sales", "must": ["3 years in B2B sales", "Account management", "Negotiation"], "nice": ["Telecom or IT industry", "CRM", "Mandarin"]},
+{"when": "customer (?:service|success|care|support)|call cent|客服", "department": "Customer Service", "must": ["1 year in customer service", "English"], "nice": ["CRM", "Mandarin"]},
+{"when": "admin|secretar|reception|office|personal assistant|文员|行政", "department": "Administration", "must": ["1 year in administration", "Microsoft Office", "Scheduling"], "nice": ["Documentation", "Mandarin"]}
+]

@@ -12,10 +12,11 @@ import re
 import sys
 import types
 from pathlib import Path
+from urllib.parse import parse_qsl
 
 ROUTES = []
-# The page belongs to one person, so there is no sign-in here.
-REQUEST = types.SimpleNamespace(state=types.SimpleNamespace(user={"id": 1, "name": "Demo", "role": "admin", "demo": True, "temporary": 0, "mail": 0}))
+# The page belongs to one person: no sign-in, only the three profiles. The cookies are a simple list here.
+REQUEST = types.SimpleNamespace(state=types.SimpleNamespace(user=None), cookies={}, headers={"host": "localhost"})
 
 
 class HTTPException(Exception):
@@ -62,6 +63,14 @@ class Response:
         self.content, self.media_type = content, media_type
 
 
+class JSONResponse(Response):
+    def __init__(self, content, status=200, headers=None):
+        super().__init__(json.dumps(content).encode(), "application/json")
+
+    def set_cookie(self, name, value, **_):
+        REQUEST.cookies[name] = value
+
+
 class FileResponse:
     def __init__(self, path, filename="", **_):
         self.content = Path(path).read_bytes()
@@ -90,7 +99,7 @@ def _module(name, **parts):
 
 
 _module("fastapi", FastAPI=FastAPI, HTTPException=HTTPException, UploadFile=UploadFile, Request=object, File=lambda x: x, Form=lambda x: x)
-_module("fastapi.responses", FileResponse=FileResponse, JSONResponse=Response, RedirectResponse=Response, Response=Response)
+_module("fastapi.responses", FileResponse=FileResponse, JSONResponse=JSONResponse, RedirectResponse=Response, Response=Response)
 _module("fastapi.staticfiles", StaticFiles=lambda **_: None)
 _module("pydantic", BaseModel=BaseModel)
 _module("pypdfium2", PdfDocument=PdfDocument)
@@ -98,8 +107,12 @@ os.environ.setdefault("HR_DATA", "/data")
 from app import server  # noqa: E402
 
 
-def handle(method, path, body="", text="", files=(), positions=1, title=""):
-    """Return (status, media type, bytes)."""
+def handle(method, path, body="", fields="{}", files=()):
+    """Return (status, media type, bytes). fields: the text fields of a form, as JSON."""
+    form = json.loads(fields)
+    path, _, query = path.partition("?")
+    with server.closing(server.db()) as con:
+        REQUEST.state.user = server.login.profile(con, REQUEST.cookies.get(server.PROFILE))
     for m, pattern, function in ROUTES:
         found = pattern.match(path) if m == method else None
         if not found:
@@ -110,8 +123,11 @@ def handle(method, path, body="", text="", files=(), positions=1, title=""):
                 values[name] = int(found[name])
             elif isinstance(p.annotation, type) and issubclass(p.annotation, BaseModel):
                 values[name] = p.annotation(**json.loads(body))
+            elif name in ("request", "files", "file"):
+                values[name] = {"request": REQUEST, "files": uploads, "file": uploads[0] if uploads else None}[name]
             else:
-                values[name] = {"text": text, "file": uploads[0] if uploads else None, "files": uploads, "request": REQUEST, "positions": positions, "title": title, "view": ""}[name]
+                given = {**dict(parse_qsl(query)), **form}.get(name, p.default)
+                values[name] = int(given) if p.annotation is int else given
         try:
             out = function(**values)
         except HTTPException as e:
@@ -122,11 +138,6 @@ def handle(method, path, body="", text="", files=(), positions=1, title=""):
     return 404, "application/json", b'{"detail": "Not found"}'
 
 
-def seed(samples):
-    """Open the demo with one invented job and invented resumes."""
-    samples = json.loads(samples)
-    with server.closing(server.db()) as con, con:
-        con.execute("INSERT INTO users(id, name, role) VALUES (1, 'Demo', 'admin')")
-    handle("PUT", "/api/company", json.dumps(samples["company"]))
-    handle("POST", "/api/jobs", text=samples["job"])
-    handle("POST", "/api/jobs/1/resumes", files=[(name, data.encode()) for name, data in samples["resumes"].items()])
+def seed():
+    """Open the demo with the invented jobs and people."""
+    handle("POST", "/api/examples")

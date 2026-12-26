@@ -1,17 +1,24 @@
 """People who can sign in, their passwords and their sessions.
 
-admin:  works as HR, and adds or removes people
-hr:     sorts resumes; sees only their own resumes
-viewer: sees only the people that HR sent to the shortlist
+employee: sorts resumes with the shared rules, asks for a job or a change, and sends people to HR
+hr:       does the same for the shared jobs, says yes or no to employees, and sends people to management
+admin:    works as HR, and adds or removes people
+viewer:   management. Meets the people from HR, and says yes or no to employees
 
+Resumes, results and private try-outs belong to one person. The jobs are shared.
 mail: this person may connect an Outlook mailbox. The administrator switches it on for each person.
+
+While the app is being built, nobody signs in: see PROFILES.
 """
 import hashlib
 import os
 import secrets
 import time
 
-ROLES = ("admin", "hr", "viewer")
+ROLES = ("admin", "hr", "employee", "viewer")
+HR = ("admin", "hr")
+# Without sign-in, one click opens the desk of a profile. Each profile is a real person in the database, with own data.
+PROFILES = {"employee": ("Employee", "employee"), "hr": ("HR", "admin"), "ceo": ("CEO", "viewer")}
 HOURS = 12
 TRIES, WAIT = 8, 15 * 60  # wrong passwords allowed for one email address, in this many seconds
 SHORTEST = 10
@@ -69,7 +76,7 @@ def sign_in(con, email: str, password: str) -> str:
     slow_down(email)
     user = con.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
     # The same work for an unknown address, so that the time does not show which addresses exist.
-    if not _matches(password, user["secret"] if user else "00:00") or not user:
+    if not _matches(password, user["secret"] if user and user["secret"] else "00:00") or not user:
         note_wrong(email)
         raise Refused("The email address or the password is not correct.")
     _wrong.pop(email, None)
@@ -85,6 +92,19 @@ def new_session(con, user_id: int) -> str:
 
 def _key(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()  # a copy of the database does not hold usable tokens
+
+
+def profile(con, key: str | None) -> dict | None:
+    """The person behind a profile: the first one with this role. The first use makes the person."""
+    if key not in PROFILES:
+        return None
+    name, role = PROFILES[key]
+    find = lambda: con.execute("SELECT id, name, email, role, mail FROM users WHERE role = ? ORDER BY id LIMIT 1", (role,)).fetchone()
+    if not (row := find()):
+        with con:  # no password: this person cannot sign in before an administrator gives one
+            con.execute("INSERT INTO users(name, email, role, secret, mail) VALUES (?,?,?,'',?)", (name, f"{key}@this-computer", role, role == "admin"))
+        row = find()
+    return {**dict(row), "temporary": 0, "profile": key}
 
 
 def who(con, token: str | None) -> dict | None:

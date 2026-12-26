@@ -14,36 +14,47 @@ python -m app.model              # one time: downloads the small language model 
 python -m app.server
 ```
 
-Open http://localhost:8000. The window where the app started shows a setup code. Use it to make the first account.
+Open http://localhost:8000 and click a profile: **Employee**, **HR** or **CEO**. There is no sign-in for now. The switch in the top bar shows the same place with other eyes.
+**Fill the desk with examples** gives each profile invented jobs and people. To start again with an empty desk, stop the app and use another data folder: `HR_DATA=test-2 python -m app.server`
 
-To make invented resumes for a demo: `pip install -r requirements-dev.txt`, then `python samples.py demo-resumes`
+Without sign-in, only this computer can open the app. On a server the sign-in is always on. To use it here too: `HR_LOGIN=on python -m app.server`. The first account takes over the desk of the profile HR.
+
+To make the invented resumes as PDF and Word files: `pip install -r requirements-dev.txt`, then `python samples.py demo-resumes`
 
 To install it on a server or in Microsoft Teams, read [INSTALL.md](INSTALL.md).
 
+## The three profiles
+
+| | Employee | HR | CEO |
+|---|---|---|---|
+| Resumes and results | own desk | own desk, and people from employees | only the people that HR chose |
+| Jobs | asks for a job or a change | makes and changes jobs for everybody | says yes or no to requests |
+| Other rules for a job | tries them alone, then asks for a yes | tries them alone, then shares them | |
+| A good person | **Send to HR** | **Shortlist**: the CEO sees the person | **I want to meet** or **Not this one** |
+
+- One yes is enough, from HR or from the CEO. Each job keeps its history.
+- Nobody can delete a job. HR moves it to the archive with a reason, and can open it again.
+- Words that HR adds work for everybody. Words of an employee work only for that employee.
+
 ## How it feels
 
-- **Home** shows the pile of resumes that wait, and a chair for each position.
-- **One by one:** the resume lies on the desk, with a highlighter stroke on each line that proves something. Choose **Shortlist** (S), **Ask first** (A) or **Not now** (N). **Undo** takes the last choice back.
-- **Everyone** shows all people in columns, and the needs of the job as one sentence. Drag a need to make it more or less important.
-- **Teach:** mark words in a resume and choose what they count as. The app uses them for all your resumes.
+- **Home** shows the pile of resumes that wait, the requests, and a chair for each position.
+- **All people** is the result page of a job: numbers, a summary, the table with filters, the top 3, two people side by side, and why the first ones are first. Click a row to see the proof, the strong points, the open points and the questions.
+- **Quick replies** at the bottom: `1` top 3, `2` compare, `3` Excel, `4` ideas, `+ Mandarin`, `~ Telecom`, `- Excel`, `R2 = 1-3y`, `off U3`, `trainable on`, `why 4`, `who has SAP`.
+- **One by one:** the resume lies on the desk, with a highlighter stroke on each line that proves something. Choose with S, A or N. **Undo** takes the last choice back.
+- **Teach:** mark words in a resume and choose what they count as.
+- **Words** shows all words that mean the same, in English and Chinese, by department. It also makes a rules file for Microsoft Copilot.
 
-The interface is in `app/static`: `desk.js`, `desk.css` and two typefaces with an open license. It has no build step.
-
-## Who sees what
-
-- **Jobs** are shared. All HR people can add, change and copy them.
-- **Resumes, results and added words** are private to each HR person.
-- **The shortlist** goes to management. A person is on it only after HR sends them there.
-- **Open positions** shows all jobs to HR and management, with numbers only.
-- Nobody can delete a job. HR moves it to the archive when all its positions are filled, and can open it again.
+The interface is in `app/static`: four files of JavaScript, one style file and two typefaces with an open license. It has no build step.
 
 ## How it decides
 
 1. `reader.py` turns PDF, Word and text files into text. A scan shows as "Could not read".
 2. `resume.py` finds the facts: work dates, education, location, languages. It does not use age, gender, race, religion, marital status or nationality.
 3. `rules.py` checks each requirement and calculates the score. It keeps the line of the resume that proves each answer.
-4. `words.json` holds the words that mean the same, in English and Chinese. HR can add words in the app.
-5. `model.py` finds lines with a similar meaning when no word matches. It can only say "please check". It cannot decide.
+4. `summary.py` writes the sentences around a result: who the person is, strong points, open points, questions, and the summary of the list. Every sentence comes from the resume or from a check.
+5. `words.json` holds the words that mean the same, in English and Chinese. HR can add words in the app.
+6. `model.py` finds lines with a similar meaning when no word matches. It can only say "please check". It cannot decide.
 
 | Part of the score | Points |
 |---|---|
@@ -59,6 +70,8 @@ If a job has no nice-to-haves, the other parts share the 100 points.
 - **Not a fit:** the resume shows that a company rule or a must-have is not met.
 
 The points only set the order inside a group. For a job without must-haves, 80 points give *Good fit* and less than 60 give *Few matches*.
+With **Also people who can learn the job**, a person who misses something is *Maybe* when the resume shows that they learn: a finished course, a training job, "fast learner". Never when the resume says "no experience" or a company rule is not met.
+
 A need that a resume cannot answer, such as "willing to travel", gives a question and never changes the result.
 
 ## Settings
@@ -68,6 +81,7 @@ A need that a resume cannot answer, such as "willing to travel", gives a questio
 | `HR_INBOX` | Folder with one subfolder for each job. New files are read automatically. It can be a synced OneDrive folder. | `client-data/app/inbox` |
 | `HR_DATA` | Database and stored files | `client-data/app` |
 | `HR_COMPANY` | First company rules. After a change in the app, the app uses its own copy. | `client-data/company.json` |
+| `HR_LOGIN` | `on`: people sign in with an account | off on this computer, always on for a server |
 | `PORT` | Port | `8000` |
 | `HR_HOST` | Address where the app answers | `127.0.0.1`, this computer only |
 | `HR_HTTPS` | Set to `1` behind a proxy that gives https | off |

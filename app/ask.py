@@ -4,11 +4,11 @@ import re
 from .resume import Resume, find
 from .rules import COMPANY_LABELS, concept, split_requirements, understand
 
-HELP = "You can type: add Mandarin · nice Telecom · remove Excel · why 4 · compare 1 and 2 · top 3 · who has SAP · excel"
+HELP = "You can type: + Mandarin · ~ Telecom · - Excel · R2 = 1-3y · off U3 · trainable on · why 4 · 1 vs 2 · top 3 · who has SAP · excel"
 
 
 def answer(text: str, job: dict, people: list[dict], resumes: dict[int, Resume]) -> dict:
-    """Return {reply, show: [resume ids], compare: [resume ids], open: id, download: bool, job: changed job}."""
+    """Return {reply, show: [resume ids], compare: [resume ids], open: id, download, ideas or all: True, job: changed job}."""
     text = " ".join(text.split())
     low = text.lower().rstrip("?.! ")
     criteria = [dict(c) for c in job["criteria"]]
@@ -30,8 +30,12 @@ def answer(text: str, job: dict, people: list[dict], resumes: dict[int, Resume])
     def changed(reply: str) -> dict:
         return {"reply": reply + " The list is sorted again.", "job": {**job, "criteria": criteria}}
 
-    if low in ("0", "refresh", "re-read", "5", "continue"):
-        return {"reply": f"Done. I checked all {len(readable)} resumes again."}
+    if low in ("0", "refresh", "re-read", "reread", "start", "go", "run"):
+        return {"reply": f"Done. I read the rules again and checked all {len(readable)} resumes.", "all": True}
+    if low in ("5", "continue", "all", "show all", "everyone", "re-check"):
+        return {"reply": "", "all": True}
+    if m := re.fullmatch(r"(?:trainable|high potential|people we can train) (on|off)", low):
+        return {"reply": "I also show people who can learn the job as Maybe." if m[1] == "on" else "People who can learn the job are not shown as Maybe any more.", "job": {**job, "trainable": m[1] == "on"}}
     if low in ("help", "?", ""):
         return {"reply": HELP}
     if low in ("3", "excel", "export"):
@@ -53,8 +57,8 @@ def answer(text: str, job: dict, people: list[dict], resumes: dict[int, Resume])
     if m := re.match(r"why\s+(?:is |was |did |not )?#?(\d+|.+)", low):
         p = person(re.sub(r"\s+(?:not|a|an|excluded|rejected|lower|ranked|fit|here).*$", "", m[1]))
         return {"reply": f"{p['name']}: {p['verdict']}", "open": p["id"]} if p else {"reply": "I could not find that person. Use the number in the list, for example: why 4."}
-    if m := re.match(r"suggest|4$", low):
-        return {"reply": "Paste the job description in New job. I will suggest the requirements from it."}
+    if re.match(r"suggest|ideas?$|4$", low):
+        return {"reply": "", "ideas": True}
     if m := re.fullmatch(r"(?:turn )?(on|off) (u[1-4]|location|resume language|education|language)", low):
         key = m[2].upper() if m[2][0] == "u" else {"location": "U1", "resume language": "U2", "education": "U3", "language": "U4"}[m[2]]
         off = [k for k in job["off"] if k != key] + ([key] if m[1] == "off" else [])

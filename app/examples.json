@@ -1,0 +1,114 @@
+{
+ "company": {
+  "places": [
+   "Singapore",
+   "Malaysia",
+   "Hong Kong",
+   "Indonesia",
+   "China"
+  ],
+  "written_in": [
+   "English",
+   "Chinese"
+  ],
+  "education": 2,
+  "speaks": [
+   "English"
+  ]
+ },
+ "jobs": [
+  {
+   "text": "Sales Operations Executive\nLocation: Singapore\nResponsibilities\n- Process quotations and purchase orders\n- Work with vendors in the region\nRequirements\n- Diploma or Degree in Business or Supply Chain\n- 2 to 5 years of experience in procurement or order management\n- Strong Excel skills\nNice to have\n- Mandarin\n- Experience in the telecom industry\n",
+   "positions": 2,
+   "hired": 0,
+   "days": 18,
+   "who": "hr",
+   "decisions": {
+    "Tan Wei Ling.pdf": "shortlist",
+    "Jason Goh.pdf": "no",
+    "李明 简历.docx": "ask"
+   },
+   "answers": {
+    "Tan Wei Ling.pdf": [
+     "meet",
+     "Please find a time next week"
+    ]
+   },
+   "scans": [
+    "scan0001.pdf"
+   ],
+   "resumes": {
+    "Tan Wei Ling.pdf": "TAN WEI LING\nSingapore | +65 9000 0001 | weiling@example.com\n\nPROFESSIONAL SUMMARY\nOperations executive with a telecom distributor.\n\nWORK EXPERIENCE\nPurchasing Executive, Northwind Telecom Pte Ltd\nMar 2023 - Present\n- Raised 120 purchase orders a month and negotiated prices with 35 suppliers\n- Cut delivery delays by 18% with a new checklist and SOP\n- Built Excel reports with pivot tables for the monthly management report\nProcurement Assistant, Harbour Supplies\nJan 2022 - Feb 2023\n- Prepared documents for vendor sourcing and checked invoices\n\nEDUCATION\nBachelor of Business (Supply Chain), Example University, 2021\n\nSKILLS\nMicrosoft Excel, SAP\n\nLANGUAGES\nEnglish (fluent), Mandarin (native)\n",
+    "Aisyah_Rahman_CV.docx": "Aisyah Rahman\nPetaling Jaya, Selangor, Malaysia\naisyah@example.com | +60 12 000 0002\n\nExperience\nOrder Administration Officer, Contoso Networks Sdn Bhd    06/2022 - Present\n- Processed sales orders and RMA for 60 customers\n- Wrote the order processing procedure for the team\n- Tracked stock in Excel\nEducation\nDiploma in Business Administration, Example Polytechnic, 2022\nLanguages\nEnglish and Malay, spoken and written\n",
+    "李明 简历.docx": "李明\n现居：深圳\n电话：+86 130 0000 0003\n\n工作经历\n2021年3月 - 至今  示例通信有限公司  采购专员\n- 负责光传输设备采购，管理25家供应商\n- 编写采购流程文档，成本降低12%\n- 使用 Excel 制作采购报告\n\n教育背景\n本科，供应链管理，示例大学，2020\n\n语言能力\n普通话（母语），英语（流利，CET-6）\n",
+    "Marcus Lee.pdf": "Marcus Lee\nSingapore\n\nEmployment History\nBuyer\nFabrikam Components\nAug 2021 to Present\n- Bought parts from 14 suppliers and kept the purchase records\n- Reported spending each month in Excel\nEducation\nDiploma in Logistics, Example Polytechnic\n",
+    "Priya Nair.pdf": "Priya Nair\nMumbai, India | Open to relocate to Singapore\n+91 90000 00005\n\nWork Experience\nProcurement Executive, Adventure Works\nJan 2022 - Present\n- Managed procurement for 40 vendors and saved 15%\n- Wrote process documents and audit reports in Excel\nEducation\nBachelor of Commerce, Example College\nLanguages\nEnglish (fluent)\n",
+    "Jason Goh.pdf": "Jason Goh\nSingapore\n\nExperience\nBarista, Example Coffee\nJan 2023 - Present\n- Served customers and trained new staff\nEducation\nGCE O Levels, Example Secondary School, 2019\nSkills\nI have no experience in procurement but I am keen to learn Excel\nLanguages: English, basic Mandarin\n",
+    "Nur Hidayah.docx": "Nur Hidayah\nAddress: Johor Bahru, Malaysia\n\nWorking Experience\nAdmin Assistant, Example Foods\nJan 2024 - Aug 2024\n- Handled office filing and phone calls\nClerk, Example Trading\nFeb 2023 - Sep 2023\n- Bought office items from overseas suppliers and negotiated prices with them\nReceptionist, Example Clinic\nJan 2020 - Jun 2020\n- Front desk\nEducation\nDiploma in Office Management, 2019\nLanguages\nEnglish, Malay\n",
+    "Budi Santoso.docx": "Budi Santoso\nJakarta, Indonesia\n\nPengalaman Kerja\nStaf pembelian di perusahaan contoh dari 2020 - 2024\n- Bertanggung jawab untuk pembelian barang dan kontrak dengan pemasok\n- Membuat laporan bulanan untuk manajer dan tim yang ada di kantor pusat\nPendidikan\nSarjana Ekonomi di Universitas Contoh\n"
+   }
+  },
+  {
+   "text": "Optical Network Engineer\nLocation: Malaysia\nDepartment: Engineering\n\nResponsibilities\n- Install, commission and test DWDM and Carrier Ethernet links\n- Solve faults for customers, with a root cause report\n- Prepare drawings and handover documents\n\nRequirements\n- 3 years of experience in network engineering or optical transport\n- DWDM or OTN\n- CCNA or CCNP\n\nNice to have\n- IP/MPLS\n- Mandarin\n- Project management\n",
+   "positions": 3,
+   "hired": 1,
+   "days": 32,
+   "who": "employee",
+   "resumes": {
+    "Lim Chee Keong.pdf": "LIM CHEE KEONG\nNo. 12, Jalan SS 2/24, 47300 Petaling Jaya, Selangor\nHP: +6012-345 6789\nEmail: ckl.lim@example.com\n\nCAREER OBJECTIVE\nTo grow in a transmission or transport network role.\n\nEMPLOYMENT HISTORY\nTransmission Engineer, Seri Maju Communications Sdn Bhd (Mar 2021 - Present)\n- Install and maintain WDM transport equipment (Huawei OSN 9800, OSN 1800) for a mobile operator\n- Perform optical power budget, OTDR and BER tests before handover\n- Support SDH to WDM migration for 40 sites\n\nJunior Network Engineer, Kota Data Sdn Bhd (Jan 2019 - Feb 2021)\n- Configured Cisco switches and routers for branch offices\n- Prepared network diagrams\n\nACADEMIC QUALIFICATION\n2014 - 2018  B.Eng (Hons) Telecommunications Engineering, Universiti Teknologi Malaysia, CGPA 3.21\n2013  STPM\n\nPROFESSIONAL CERTIFICATION\nCisco Certified Network Associate (CCNA), 2020\nHCIA-Transmission, 2021\n\nLANGUAGE\nMalay, English, Mandarin, Cantonese (spoken and written except Cantonese)\n",
+    "Darren Teo Jun Wei.pdf": "Darren Teo Jun Wei\nSingapore | +65 8123 4567 | darren.teo@example.com\n\nPROFILE\nOptical network engineer with experience in long-haul and metro transport networks.\n\nWORK EXPERIENCE\nSenior Optical Network Engineer\nStraitline Networks Pte Ltd\nJul 2022 – Present\n• Design and commission DWDM and OTN links between 14 sites in Singapore and Johor\n• Lead turn-up of 400G wavelengths on Ciena 6500 and Waveserver\n• Manage project timelines with customers and field contractors as project manager for 3 rollouts\n\nNetwork Engineer\nBluepeak Telecom Pte Ltd\nAug 2019 – Jun 2022\n• Operated IP/MPLS core network (Cisco ASR 9000, Juniper MX), BGP and OSPF\n• Handled L3 fault tickets and wrote root cause reports\n\nEDUCATION\nBachelor of Engineering (Electrical & Electronic), Nanyang Technological University, 2019\n\nCERTIFICATIONS\nCCNP Service Provider, Ciena Optical Associate\n\nLANGUAGES\nEnglish (fluent), Tamil (conversational)\n",
+    "CHAN Ka Ho.pdf": "CHAN Ka Ho, Jason\nFlat B, 12/F, Garden Court, Shatin, N.T.\nTel: +852 9000 0000   Email: jason.chan@example.com\n\nWORKING EXPERIENCE\nEngineer II, Transmission Network, Victoria Telecom Limited                         Aug 2021 - Present\nPlan and implement DWDM backbone between data centres in Tseung Kwan O and Shatin\nProject manager for the 800G upgrade, budget HK$12M\nAssistant Engineer, IP Network, Victoria Telecom Limited                             Jul 2019 - Jul 2021\nConfigure MPLS VPN and QoS for enterprise customers\n\nEDUCATION\n2015 - 2019   BEng (Hons) in Electronic Engineering, The Hong Kong University of Science and Technology (Second Upper)\n2015   HKDSE\n\nPROFESSIONAL QUALIFICATIONS\nCCNP, CCNA, PMP\n\nLANGUAGE ABILITIES\nCantonese (Native), English (Fluent, IELTS 7.0), Putonghua (Good)\n",
+    "Siti Aminah Binti Rosli.pdf": "Siti Aminah Binti Rosli\nCyberjaya, Malaysia\n+60 13 000 1234 / aminah.rosli@example.com\n\nWORK EXPERIENCE\nNOC Engineer, Penta Carrier Sdn Bhd\nNov 2021 - Present\n• First and second line support of a DWDM and Carrier Ethernet network, 24x7 shift\n• Open tickets with vendors and follow the SLA\n• Weekly network report to management\n\nTechnical Support Executive, Kiosk Tech Sdn Bhd\nJan 2020 - Oct 2021\n• Phone support for POS systems\n\nEDUCATION\nDiploma in Telecommunication Engineering, Politeknik Ungku Omar, 2019\n\nCERTIFICATION\nCCNA - in progress, exam planned for March 2027\n\nLANGUAGES\nBahasa Malaysia (native), English (good)\n",
+    "周磊.pdf": "周磊\n南京市江宁区  电话 150 0000 3333\n工作经历\n2019/07-至今 江苏光讯网络有限公司 光传输工程师\n负责密集波分设备安装调测、机房割接\n教育背景\n南京邮电大学 通信工程 学士 2015/09-2019/06\n语言\n英语熟练，可口语沟通\n",
+    "Nurul Izzah Binte Kamal.pdf": "Nurul Izzah Binte Kamal\nTampines, Singapore\nnurul.izzah@example.com | 9123 0000\n\nEducation\nNgee Ann Polytechnic, Diploma in Information Technology (Network & Security), Apr 2023 – Apr 2026\n\nInternship\nNetwork Operations Intern, Harbour IT Services Pte Ltd, Sep 2025 – Feb 2026\n• Monitored switches and access points with SolarWinds\n• Helped senior engineers to patch cables and label racks\n\nCertifications\nCCNA (2025)\n\nProjects\nFinal year project: campus network with VLAN, OSPF and firewall in Packet Tracer\n\nLanguages\nEnglish, Malay, Mandarin (third language, basic)\n",
+    "Karthik Subramanian.pdf": "Karthik Subramanian\nChennai, India | +91 90000 12345 | karthik.s@example.com\nWilling to relocate to Singapore\n\nProfessional Experience\nSenior Network Engineer, Coastal Infotech Pvt Ltd, Chennai            Jun 2021 – Till date\n- DWDM and OTN operations for an Indian carrier, Ciena and Infinera platforms\n- IP/MPLS troubleshooting\nNetwork Engineer, Bharat Netlink, Chennai            Jul 2018 – May 2021\n- L2 support for Cisco routers\n\nEducation\nB.E. Electronics and Communication Engineering, Anna University, 2018 (First Class)\n\nCertifications: CCNP, CCNA\n\nLanguages known: English, Tamil, Hindi\n",
+    "Mohd Faizal Bin Osman.pdf": "Mohd Faizal Bin Osman\nBlk 412 Woodlands Street 41, Singapore 730412\nMobile 9000 1111\n\nWorking Experience\nFibre Technician – Cableworks Engineering Pte Ltd\nFeb 2020 to Now\n- Splice and test fibre optic cable for HDB and commercial buildings\n- Use OTDR and power meter\n- Pull cable in risers and manholes\n\nElectrician – Sin Hup Electrical\n2016 to Jan 2020\n- Wiring and lighting for condominium projects\n\nEducation\nITE College West, Nitec in Electrical Technology, 2015\nGCE N Level, 2013\n\nSkills\nFusion splicing, OTDR, work at height, driving licence class 3\n"
+   },
+   "decisions": {
+    "Lim Chee Keong.pdf": "shortlist",
+    "Darren Teo Jun Wei.pdf": "shortlist",
+    "Mohd Faizal Bin Osman.pdf": "no"
+   },
+   "hr": {
+    "Lim Chee Keong.pdf": "shortlist"
+   }
+  },
+  {
+   "text": "Finance Executive\nLocation: Singapore\nDepartment: Finance\n\nResponsibilities\n- Handle a full set of accounts for two companies\n- Prepare the quarterly GST return\n- Work with auditors and tax agents\n\nRequirements\n- Degree in Accounting or Finance\n- 2 to 5 years of experience in accounting\n- Month-end closing\n- Excel\n\nNice to have\n- SAP or Oracle\n- GST\n- ACCA\n",
+   "positions": 1,
+   "hired": 0,
+   "days": 6,
+   "who": "hr",
+   "resumes": {
+    "Cheryl Lim Xin Yi.pdf": "Cheryl Lim Xin Yi\nHougang, Singapore | cheryl.lim@example.com | 9222 0000\n\nWORK EXPERIENCE\nFinance Executive\nHarbour IT Services Pte Ltd\nMar 2023 – Present\n• Handle month-end closing and management accounts\n• Prepare quarterly GST returns\n• Post journals in SAP, check AP and AR\n• Build Excel reports with pivot tables\nAccounts Assistant\nSin Hup Trading Pte Ltd\nJan 2022 – Feb 2023\n• Data entry, invoices, bank reconciliation\n\nEDUCATION\nBachelor of Accountancy, Singapore University of Social Sciences, 2021\n\nLANGUAGES\nEnglish, Mandarin\n",
+    "Shirley Ang.pdf": "Shirley Ang\nWoodlands, Singapore\nshirley.ang@example.com, 9333 0000\n\nWork Experience\nAccounts Executive, Greenleaf Food Pte Ltd (Nov 2023 to Present)\nHandle full set of accounts, AR, AP and bank reconciliation\nMonthly closing and GST filing\nLiaise with auditors and tax agent\n\nAccounts Assistant, Greenleaf Food Pte Ltd (Jul 2022 to Oct 2023)\nInvoicing and filing\n\nEducation\nBachelor of Commerce (Accounting and Finance), Murdoch University (Kaplan Singapore), 2022\n\nSkills\nXero, QuickBooks, MS Office (Word, Excel, PowerPoint)\n\nLanguages\nEnglish & Chinese (written and spoken)\n",
+    "Haziq Danial Bin Roslan.pdf": "Haziq Danial Bin Roslan\nKuala Lumpur\nhaziq.danial@example.com\n\nWORK EXPERIENCE\nAudit Senior, Baker & Rahman PLT\nSeptember 2023 - Present\n• Lead audits of telecom and retail clients (MFRS)\n• Review financial statements and working papers in Excel\n\nAudit Junior, Baker & Rahman PLT\nAugust 2022 - August 2023\n• Vouching, stock count, confirmations\n\nEDUCATION\nBachelor of Accounting (Hons), Universiti Teknologi MARA, 2022\nACCA - 9 of 13 papers completed\n\nLANGUAGES\nMalay, English\n",
+    "Beatrice Quek.pdf": "Beatrice Quek\nSingapore | beatrice.quek@example.com\n\nWork Experience\nOffice Administrator, Greenleaf Food Pte Ltd, Jul 2023 - Present\nPetty cash, filing, Excel lists\n\nEducation\nBachelor of Arts (History), National University of Singapore, 2023\n\nLanguages\nEnglish, Mandarin\n",
+    "Pauline Sim.pdf": "Pauline Sim\nClementi, Singapore | pauline.sim@example.com\n\nWORK EXPERIENCE\nAccounts Payable Clerk, Quayside Solutions Pte Ltd\nSep 2023 - Present\n- Process 300 supplier invoices a month\n- Excel ageing list\n\nEDUCATION\nDiploma in Accountancy, Ngee Ann Polytechnic, 2023\n\nLANGUAGES\nEnglish, Mandarin\n"
+   },
+   "decisions": {}
+  },
+  {
+   "text": "Office Clerk, Singapore, 1 year, must have Excel",
+   "positions": 1,
+   "hired": 1,
+   "days": 60,
+   "who": "hr",
+   "resumes": {},
+   "decisions": {},
+   "closed": true
+  }
+ ],
+ "requests": [
+  {
+   "text": "Data Center Technician\nLocation: Malaysia\n\nResponsibilities\n- Daily operations and rounds\n- Rack and stack, cabling and labelling\n\nRequirements\n- Diploma in IT or Electrical Engineering\n- 2 years of experience in data center operations\n- Server hardware and structured cabling\n- Willing to work in shifts\n\nGood to have\n- CDCP\n- Linux\n",
+   "positions": 2,
+   "note": "Two people leave the night shift in March"
+  },
+  {
+   "job": 1,
+   "say": "must IP/MPLS",
+   "note": "All new projects of this team use it"
+  }
+ ]
+}

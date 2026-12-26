@@ -13,10 +13,10 @@ simplify = lambda text: text.translate(_SIMPLE)
 
 HEADINGS = {
     "top": r"contacts?(?: me| details| info(?:rmation)?)?|personal (?:details|particulars|info(?:rmation)?|data)|联系方式|个人信息|基本信息",
-    "experience": r"(?:work(?:ing)?|professional|employment|career|relevant|job)?\s*(?:experiences?|history)|employment|career history|工作经[历验]|工作经历|职业经历|实习经历",
-    "education": r"educations?(?:al)?(?: background| history| and (?:training|certifications?))?|academic (?:background|qualifications?|history)|qualifications?|教育背景|教育经历|学历",
-    "skills": r"(?:key |core |technical |professional |other |it |computer )?(?:skills?|competenc(?:y|ies)|expertise)(?: (?:and|&) \w+)?|tools|专业技能|技能|技能特长",
-    "languages": r"languages?(?: skills?| proficiency)?|语言能力|语言",
+    "experience": r"(?:work(?:ing)?|professional|employment|career|relevant|job)?\s*(?:experiences?|history)|employment|career history|工作经[历验]|工作经历|职业经历|实习经历|pengalaman(?: kerja| pekerjaan)?",
+    "education": r"educations?(?:al)?(?: background| history| and (?:training|certifications?))?|academic (?:background|qualifications?|history)|qualifications?|教育背景|教育经历|学历|pendidikan",
+    "skills": r"(?:key |core |top |technical |professional |other |it |computer )?(?:skills?|competenc(?:y|ies)|expertise)(?: (?:and|&) \w+)?|tools|专业技能|技能|技能特长|kemahiran|keahlian",
+    "languages": r"languages?(?: skills?| proficiency)?|语言能力|语言|bahasa",
     "summary": r"(?:professional |career |executive |personal )?(?:summary|profile|objective|statement)|about me|自我评价|个人简介|求职意向",
     "other": r"(?:professional )?certifications?|certificates|awards?|achievements|projects?|volunteer(?:ing)?|interests|hobbies|activities|证书|获奖|兴趣爱好",
     "references": r"references?|referees?|推荐人",
@@ -68,6 +68,7 @@ LANGUAGES = {
 }
 LANGUAGE_CUE = re.compile(r"fluen|native|spoken|written|proficien|lingual|speak|mother tongue|languages?\b|toefl|ielts|cet-?[46]|流利|母语|精通|熟练|语言|口语|读写", re.I)
 WEAK_LEVEL = re.compile(r"\b(basic|beginner|elementary|conversational|limited|simple|learning)\b|基础|一般|入门", re.I)
+_BREAK = re.compile(r"\b(?:career break|maternity|paternity|parental leave|sabbatical|care ?giv\w+|(?:care|caring) (?:of|for) (?:my |our )?(?:child\w*|famil\w+|parents?|mother|father)|home ?maker|gap year|personal leave)\b", re.I)
 _FIRM = re.compile(r"\b(?:corp|inc|ltd|co|bhd|llc|limited)\.\s*$", re.I)  # this full stop ends a company name, not a sentence
 PRIVATE = re.compile(r"nationality|\brace\b|ethnic|citizen|religion|marital|gender|\bsex\b|date of birth|place of birth|birthplace|国籍|民族|籍贯|性别|出生", re.I)
 
@@ -133,6 +134,7 @@ class Resume:
     text: str
     filename: str = ""
     lines: list[Line] = field(default_factory=list)
+    breaks: list[Job] = field(default_factory=list)  # time that the person explains: not a job, and no gap
 
     def __post_init__(self):
         self.shown = self.text  # as the person wrote it; self.text is for matching only
@@ -148,7 +150,24 @@ class Resume:
                     break
             self.lines.append(Line(at, at + len(raw), raw, only or section, only is not None and not m["rest"]))
             at += len(raw) + 1
+        self.linkedin = self._linkedin()
+        for line in self.linkedin:
+            line.section = "top"
         self.jobs = self._jobs()
+
+    def _linkedin(self) -> list[Line]:
+        """The export of LinkedIn starts with contact, skills and languages. The name, the headline and the place follow, before the summary."""
+        first = [l.text.strip().lower() for l in self.lines if l.text.strip()][:8]
+        if not first or first[0] != "contact" or not any("linkedin.com/in/" in t for t in first):
+            return []
+        stop = next((i for i, l in enumerate(self.lines) if re.fullmatch(r"\W*(?:summary|experience)\W*", l.text, re.I)), 0)
+        block = []
+        for line in reversed(self.lines[:stop]):
+            if line.text.strip():
+                block.insert(0, line)
+            elif block:
+                break
+        return block if 1 < len(block) <= 6 else []
 
     # ---- places in the text ----
     def line_at(self, pos: int) -> Line:
@@ -164,11 +183,13 @@ class Resume:
         return self.shown[at:at + len(name)] if at >= 0 else name
 
     def _name(self) -> str:
+        if self.linkedin:
+            return self.linkedin[0].text.strip()
         for line in [l.text.strip() for l in self.lines if l.text.strip()][:5]:
             line = re.sub(r"^(?:full )?name\s*[:：]\s*|^姓名\s*[:：]\s*", "", line, flags=re.I)
             line = re.sub(r"^(?:resume|cv|curriculum vitae)\s*(?:of|[-–:])\s*", "", re.split(r"\s*[|,(（]\s*", line)[0].strip(), flags=re.I)
             plain = re.sub(r"\b(?:a/l|a/p|s/o|d/o)\b|\s@\s", " ", line, flags=re.I)  # normal parts of names in Malaysia and Singapore
-            if re.search(r"[\d@:/]|resume|curriculum|\bcv\b|简历|\bapplication\b|top skills", plain, re.I) or any(r.match(line) for r in _HEADING.values()):
+            if re.search(r"[\d@:/]|resume|curriculum|\bcv\b|简历|\bapplication\b", plain, re.I) or any(r.match(line) for r in _HEADING.values()):
                 continue
             if re.fullmatch(r"[\u4e00-\u9fff]{2,4}|[\u4e00-\u9fff]{2,8}[·•][\u4e00-\u9fff]{2,8}", line) or (1 < len(line.split()) <= 9 and len(line) < 60):
                 return line.title() if line.isupper() else line
@@ -208,7 +229,8 @@ class Resume:
             last = found[n + 1][0] if n + 1 < len(found) else len(scope)
             block = scope[first:max(last, i + 1)]
             body = "\n".join(l.text for l in block)
-            jobs.append(Job(start, end, body, (block[0].start, scope[i].end),
+            head = "\n".join(l.text for l in block[:i - first + 1])
+            (self.breaks if _BREAK.search(head) else jobs).append(Job(start, end, body, (block[0].start, scope[i].end),
                             bool(re.search(r"intern(?:ship)?\b|contract|temporary|part-time|freelance|实习|兼职|合同工", "\n".join(l.text for l in scope[first:i + 1]), re.I))))
         return jobs
 

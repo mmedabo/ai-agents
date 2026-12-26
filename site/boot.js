@@ -7,7 +7,7 @@
   const ready = (async () => {
     step("Loading the reader. The first time takes up to half a minute.")
     const {loadPyodide} = await import(PYTHON + "pyodide.mjs")
-    const [py, files, samples] = await Promise.all([loadPyodide({indexURL: PYTHON}), file("python.json").then(r => r.json()), file("samples.json").then(r => r.text())])
+    const [py, files] = await Promise.all([loadPyodide({indexURL: PYTHON}), file("python.json").then(r => r.json())])
     await py.loadPackage(["numpy", "lxml", "typing-extensions"], {messageCallback() {}})
     step("Reading the example resumes.")
     for (const {path, text} of files) {
@@ -17,19 +17,16 @@
     }
     py.runPython("import sys; sys.path.insert(0, '/desk')")
     const bridge = py.pyimport("bridge")
-    bridge.seed(samples)
+    bridge.seed()
     document.getElementById("boot").remove()
     return bridge
   })()
   ready.catch(e => { console.error(e); step("The app could not start. Check your internet connection, then load the page again.") })
 
   const call = async (path, method = "GET", body) => {
-    const bridge = await ready, files = []
-    let json = "", text = "", positions = 1, title = ""
-    if (body instanceof FormData) {
-      for (const [k, v] of body) v instanceof File ? files.push([v.name, new Uint8Array(await v.arrayBuffer())]) : k === "positions" ? positions = +v : k === "title" ? title = v : text = v
-    } else if (body) json = body
-    const out = bridge.handle(method, path, json, text, files, positions, title), [status, type, bytes] = out.toJs()
+    const bridge = await ready, files = [], fields = {}
+    if (body instanceof FormData) for (const [k, v] of body) v instanceof File ? files.push([v.name, new Uint8Array(await v.arrayBuffer())]) : fields[k] = v
+    const out = bridge.handle(method, path, body instanceof FormData ? "" : body || "", JSON.stringify(fields), files), [status, type, bytes] = out.toJs()
     out.destroy()
     return new Response(new Blob([bytes], {type}), {status})
   }

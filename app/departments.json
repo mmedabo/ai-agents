@@ -1,0 +1,12 @@
+{
+ "Purchasing and logistics": ["Procurement", "Vendor management", "Logistics", "Customs", "Inventory", "Quotation", "Billing", "Order management", "Contracts"],
+ "Network and engineering": ["Network engineering", "Optical transport", "Telecom", "Data center", "Deployment", "Maintenance", "Preventive maintenance", "Troubleshooting", "Testing", "Synchronization", "Network monitoring", "Solution design", "Wireless", "Structured cabling", "Server hardware", "IP/MPLS", "BGP", "OSPF", "Firewall", "Cisco", "CCNA", "CCNP", "CDCP"],
+ "IT, software and data": ["Software development", "Python", "Database", "Data analysis", "Power BI", "Excel", "Microsoft Office", "Cloud", "Linux", "Cybersecurity", "ISO 27001", "Encryption", "Systems integration", "IT support", "SAP", "ERP", "IT industry"],
+ "Sales and accounts": ["Sales", "B2B sales", "Sales operations", "Account management", "CRM", "Salesforce", "Negotiation", "Tender", "Presales", "Channel partners"],
+ "Marketing": ["Marketing", "Content writing", "Events", "Public relations", "Market research"],
+ "Human resources": ["HR", "Recruitment", "Onboarding", "Payroll", "Employee benefits", "Training", "Performance management", "Employee relations", "Employment law", "HRIS"],
+ "Finance and tax": ["Finance", "Accounting", "Budgeting", "Forecasting", "Audit", "Reconciliation", "Month-end closing", "Tax", "GST", "Credit control", "ACCA", "CPA", "SQL Accounting"],
+ "Legal and risk": ["Compliance", "Legal", "Risk management", "Data privacy", "Workplace safety"],
+ "Projects and leadership": ["Project management", "PMP", "People management", "Strategy", "Stakeholder management", "Change management", "Scheduling", "Process improvement"],
+ "Administration and service": ["Administration", "Documentation", "Customer service"]
+}
