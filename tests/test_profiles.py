@@ -154,9 +154,11 @@ def test_everybody_reads_the_rules_and_the_requests(desk):
 def test_company_rules_and_words_need_one_yes_too(desk):
     rules = {"places": ["Singapore", "Vietnam"], "written_in": ["English", "Chinese"], "education": 3, "speaks": ["English"]}
     company = lambda: desk.employee.get("/api/state").json()["company"]
+    alone = lambda who: who.get("/api/state").json()["alone"]
+    assert (alone(desk.hr), alone(desk.employee), alone(desk.ceo)) == (True, False, False)
     assert desk.hr.put("/api/company", json={**rules, "education": 2}).json() == {"done": True}  # nobody is sorted yet: HR sets the rules alone
     desk.used()
-    assert desk.hr.put("/api/company", params={"note": "Law"}, json=rules).json()["who"] == "CEO" and company()["education"] == 2
+    assert desk.hr.put("/api/company", params={"note": "Law"}, json=rules).json()["who"] == "CEO" and company()["education"] == 2 and not alone(desk.hr)
     [r] = desk.requests(desk.ceo)
     assert (r["title"], r["note"], r["what"]) == ("Company rules", "Law", "Education: diploma → degree or higher")
     desk.answer(desk.ceo)

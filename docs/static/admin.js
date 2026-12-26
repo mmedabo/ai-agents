@@ -41,7 +41,7 @@ function rulesTab() {
   const c = S.company, edu = ["", "Secondary school", "Diploma", "Degree", "Master's degree", "PhD"][c.education]
   const row = (a, b) => h("tr", {}, h("th", {scope: "row"}, a), h("td", {}, b)), needs = (j, g) => j.needs.filter(n => n.group === g).map(n => h("span.fact", {}, n.label))
   return [h("h2", {}, "Company rules"), h("p.lead", {}, "They count for every job."), h("table.plain", {}, h("tbody", {}, row("Location: the person lives in", c.places.join(", ")), row("The resume is written in", c.written_in.join(" or ")), row("Education", `${edu} or higher`), row("The person speaks and writes", c.speaks.join(" and ") || "any language"))),
-    h("button.btn.pale", {onclick: companyRules}, S.asks ? "Ask for a change" : "Change them"),
+    h("button.btn.pale", {onclick: companyRules}, S.alone ? "Change them" : "Ask for a change"),
     h("h2", {}, "The rules of each job"), page.jobs.length ? page.jobs.map(j => h("div.ruleset", {}, h("div", {}, h("h3", {}, j.title), h("small", {}, [j.department, j.place, j.trainable && "also people who can learn the job", j.off.length > 0 && `${plural(j.off.length, "company rule")} off`].filter(Boolean).join(" · "))),
       h("div", {}, h("p", {}, h("b", {}, "Must have "), needs(j, "must").length ? needs(j, "must") : "nothing yet"), needs(j, "nice").length > 0 && h("p", {}, h("b", {}, "It helps "), needs(j, "nice"))), h("button.link", {onclick: guard(() => go(j.id, "-all"))}, "Open"))) : h("p.lead", {}, "There is no open job."),
     h("h2", {}, "How I make the groups"), h("dl.groups", {}, GROUPS.map(([k, t]) => [h("dt", {}, h("span.pen.c-" + TINT[k], {}, SAID[k])), h("dd", {}, t)])),

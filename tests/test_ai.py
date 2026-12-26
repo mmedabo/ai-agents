@@ -193,7 +193,7 @@ def test_a_problem_changes_nothing_and_says_what_to_do(desk, connect, service, m
     monkeypatch.setattr(ai, "KEY", "wrong")
     assert "HR_AI_KEY" in ask(desk, desk.hr, "Marcus Lee").json()["detail"]
     monkeypatch.setattr(ai, "KEY", "the-key"), monkeypatch.setattr(ai, "URL", "http://127.0.0.1:9")
-    assert "cannot reach" in ask(desk, desk.hr, "Marcus Lee").json()["detail"]
+    assert {"openai": "I cannot reach the AI."}.get(service, f"I cannot reach {service.title()}.") in ask(desk, desk.hr, "Marcus Lee").json()["detail"]
     assert all("found" not in c for c in desk.people(desk.hr)["Marcus Lee"]["checks"])
 
 

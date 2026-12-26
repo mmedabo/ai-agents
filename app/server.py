@@ -608,7 +608,7 @@ def state(request: Request):
     with closing(db()) as con:
         user = me(request, con)
         every = jobs.requests(con, user, shared(con))
-        common = {"me": user, "requests": [q for q in every if q["may"] or q["mine"]], "asks": jobs.approver(con, user["role"]), "company": company(con), "offices": rules.COMPANY["offices"], "reasons": jobs.REASONS, "ai": ai.about(),
+        common = {"me": user, "requests": [q for q in every if q["may"] or q["mine"]], "asks": jobs.approver(con, user["role"]), "alone": jobs.alone(con, user), "company": company(con), "offices": rules.COMPANY["offices"], "reasons": jobs.REASONS, "ai": ai.about(),
                   "places": list(PLACES), "languages": list(LANGUAGES)}
         if user["role"] == "viewer":
             return {**common, "jobs": with_numbers(con, all_jobs(con), user)}

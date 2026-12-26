@@ -145,16 +145,16 @@ def _post(url: str, body: dict, headers: dict) -> dict:
 
 
 def _say(status: int) -> str:
-    who = about()["name"]
-    who = who[0].upper() + who[1:]
+    name = about()["name"]
+    who = name[0].upper() + name[1:]
     if status in (401, 403):
         return f"{who} does not accept the key. Check HR_AI_KEY in the file .env."
     if status == 404:
         return f"{who} does not know the model {MODEL}. Check HR_AI_MODEL in the file .env."
     if status == 429:
-        return f"The limit of your key for {who} is reached. Wait a minute, then ask again."
+        return f"The limit of your key for {name} is reached. Wait a minute, then ask again."
     if status == 0:
-        return f"I cannot reach {who}. " + ("Is the program with the model running on this computer?" if local() else "Check the internet connection.")
+        return f"I cannot reach {name}. " + ("Is the program with the model running on this computer?" if local() else "Check the internet connection.")
     return f"{who} does not work at the moment. Ask again later."
 
 

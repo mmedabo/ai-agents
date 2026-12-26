@@ -133,7 +133,7 @@ async function onePerson() {
   await home(); await p.click("button.job.new"); await type(p, "#jt", "Senior Buyer"); await p.click("dialog .go"); await p.waitForSelector(".unused"); await settle(p); ok("a new job starts from what the company learned", (await text(p, ".unused")).includes("What you learned from"))
 
   // company rules: HR asks the CEO
-  await p.click(".rules >> text=Company rules"); await p.check(".pick label:has-text('Vietnam') input"); await p.selectOption("#edu", "3"); await type(p, "#why", "New office"); await p.click("dialog .go"); await shut(p); ok("company rules need the CEO", (await toast()).includes("Until the yes, the old rules work")); await admin(); ok("the request is on the page Admin", /Lives in: Vietnam/.test(await text(p, ".admin")) && (await text(p, ".admin")).includes("New office"))
+  await p.click(".rules >> text=Company rules"); await p.check(".pick label:has-text('Vietnam') input"); await p.selectOption("#edu", "3"); await type(p, "#why", "New office"); ok("the button says who must agree", await text(p, "dialog .go") === "Ask the CEO"); await p.click("dialog .go"); await shut(p); ok("company rules need the CEO", (await toast()).includes("Until the yes, the old rules work")); await admin(); ok("the request is on the page Admin", /Lives in: Vietnam/.test(await text(p, ".admin")) && (await text(p, ".admin")).includes("New office"))
   await desk.stop()
 }
 async function fromDeskToDesk() {

@@ -441,8 +441,8 @@ function companyRules() {
   const edu = h("select", {id: "edu"}, [[1, "Secondary school"], [2, "Diploma"], [3, "Degree"], [4, "Master's degree"]].map(([v, t]) => h("option", {value: v, selected: v === c.education}, t)))
   box(h("h2", {}, "Company rules"), h("p", {}, "These rules apply to every job. Location means where the person lives now, not nationality."),
     h("label.f", {}, "The person lives in"), places, h("label.f", {}, "The resume is written in"), written, h("label.f", {htmlFor: "edu"}, "Lowest education"), edu, h("label.f", {}, "The person speaks and writes all of these"), speaks,
-    S.asks && [h("label.f", {htmlFor: "why"}, `Why? ${asked()} says yes or no after the first resume is here`), why],
-    foot("Save", async () => { const r = await api("company?note=" + encodeURIComponent(why.value), "PUT", {places: got(places), written_in: got(written), education: +edu.value, speaks: got(speaks)}); await refresh(); close(); tell(r.done ? "The company rules are saved. They work for everybody." : `${asked()} sees your request now. Until the yes, the old rules work.`) }))
+    !S.alone && [h("label.f", {htmlFor: "why"}, "Why? One sentence helps"), why],
+    foot(S.alone ? "Save" : `Ask ${S.asks === "CEO" ? "the CEO" : "HR"}`, async () => { const r = await api("company?note=" + encodeURIComponent(why.value), "PUT", {places: got(places), written_in: got(written), education: +edu.value, speaks: got(speaks)}); await refresh(); close(); tell(r.done ? "The company rules are saved. They work for everybody." : `${asked()} sees your request now. Until the yes, the old rules work.`) }))
 }
 const asked = () => S.asks === "CEO" ? "The CEO" : "HR"
 function jobSettings() {
