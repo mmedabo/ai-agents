@@ -18,6 +18,7 @@ import time
 ROLES = ("admin", "hr", "employee", "viewer")
 HR = ("admin", "hr")
 # Without sign-in, one click opens the desk of a profile. Each profile is a real person in the database, with own data.
+OPEN = False  # the server sets this: nobody signs in, and every profile is there
 PROFILES = {"employee": ("Employee", "employee"), "hr": ("HR", "admin"), "ceo": ("CEO", "viewer")}
 HOURS = 12
 TRIES, WAIT = 8, 15 * 60  # wrong passwords allowed for one email address, in this many seconds

@@ -230,7 +230,7 @@ def test_the_administrator_decides_who_may_connect(client, microsoft, tmp_path):
         assert con.execute("SELECT count(*) FROM outlook").fetchone()[0] == 0
     # only looks: no mail, no changes, also in the session that is open now
     right(client, role="viewer", mail=True)
-    assert user()["mail"] == 0 and omar.post("/api/jobs", data={"text": "Clerk"}).status_code == 403
+    assert user()["mail"] == 0 and omar.post("/api/jobs", data={"text": "Clerk"}).json()["who"] == "HR"
     nina = next(u for u in client.get("/api/users").json() if u["name"] == "Nina")
     assert client.put(f"/api/users/{nina['id']}", json={"role": "hr", "mail": True}).status_code == 400  # one administrator must stay
 

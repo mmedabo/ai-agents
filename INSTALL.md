@@ -57,10 +57,10 @@ This guide is for the IT administrator. The app needs one small server.
 | Type of person | What this person can do |
 |---|---|
 | HR, and adds people | Works as HR. Adds and removes people. |
-| HR | Makes and changes jobs for everybody. Sees only their own resumes and results, and the people that employees send. |
-| Employee | Sorts own resumes with the shared rules. Asks for new jobs and other rules. Sends people to HR. |
+| HR | Runs the jobs, makes the shortlist and invites. Says yes or no when others want another rule. Sees the own resumes and the shortlist. |
+| Employee | Checks the technical details of the people on the shortlist. Can add own resumes. |
 | May connect Outlook (a check box, for HR people and employees) | Connects a mailbox, so that resumes come by themselves. It is off until you switch it on. |
-| Management | Follows the open positions. Sees only the people that HR sent to the shortlist, and says who to meet. Says yes or no to requests. |
+| Management | Skims the people of HR and the shortlist, and says who to meet. Says yes or no when HR wants another rule. |
 
 ## Add the app to Microsoft Teams
 

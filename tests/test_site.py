@@ -17,7 +17,7 @@ call("POST", "/api/profile", json.dumps({"name": "hr"}))
 sales = "/api/jobs/" + str(next(j["id"] for j in call("GET", "/api/state")["jobs"] if j["title"].startswith("Sales")))
 print(json.dumps({p["name"]: p["tier"] for p in call("GET", sales)["people"]}))
 call("POST", sales + "/resumes", files=[(n, open(f"{sys.argv[1]}/{n}", "rb").read()) for n in ("Marcus Lee.pdf", "Aisyah_Rahman_CV.docx")])
-print([p["tier"] for p in call("GET", sales)["people"]].count("unread"), len(call("GET", sales + "?view=management")["people"]))
+print([p["tier"] for p in call("GET", sales)["people"]].count("unread"), [(p["name"], p["turn"]) for p in call("GET", sales + "?which=shortlist")["people"]], len(call("GET", "/api/admin")["requests"]))
 print(bridge.handle("GET", "/api/jobs/99")[0], len(bridge.handle("GET", sales + "/excel")[2]) > 5000)
 job = call("POST", "/api/jobs", fields=json.dumps({"title": "Buyer", "positions": "3", "place": "Malaysia"}))
 print(job["title"], job["positions"], job["place"])
@@ -32,7 +32,7 @@ def test_bridge_gives_the_same_groups(tmp_path):
     assert json.loads(out[1]) == {
         "Tan Wei Ling": "good", "Aisyah Rahman": "good", "李明": "maybe", "Marcus Lee": "good",
         "Priya Nair": "no", "Jason Goh": "no", "Nur Hidayah": "few", "Budi Santoso": "no", "scan0001.pdf": "unread"}
-    assert out[2] == "1 1"  # only the scan: PDF and Word files are read. Management sees one person.
+    assert out[2] == "1 [('Tan Wei Ling', 'invite')] 4"  # only the scan: PDF and Word files are read
     assert out[3:] == ["404 True", "Buyer 3 Malaysia"]
 
 

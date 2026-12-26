@@ -340,24 +340,24 @@ def test_a_database_without_decisions_still_opens(tmp_path, monkeypatch):
         assert [r[0] for r in con.execute("SELECT decision FROM resumes ORDER BY id")] == ["shortlist", None]
 
 
-def test_viewer_sees_only_the_shortlist_and_changes_nothing(client):
+def test_management_skims_the_people_and_changes_no_rule(client):
     boss = person(client, "Boss", "viewer")
-    assert boss.get(f"/api/jobs/{client.job}").json()["people"] == []  # a good fit does not go there by itself
+    listed = lambda: boss.get(f"/api/jobs/{client.job}", params={"which": "shortlist"}).json()["people"]
+    assert listed() == [] and len(boss.get(f"/api/jobs/{client.job}").json()["people"]) == 9  # a good fit does not go to the shortlist by itself
     people = client.people()
     decide(client, "Marcus Lee", "shortlist")
-    seen = boss.get(f"/api/jobs/{client.job}").json()["people"]
-    assert [(p["name"], p["sender"]) for p in seen] == [("Marcus Lee", "Nina")]
+    assert [(p["name"], p["by"]) for p in listed()] == [("Marcus Lee", "Nina")]
     assert boss.get(f"/api/resumes/{people['Marcus Lee']['id']}/file").status_code == 200
-    assert boss.get(f"/api/resumes/{people['Tan Wei Ling']['id']}/file").status_code == 404
-    sheet = load_workbook(io.BytesIO(boss.get(f"/api/jobs/{client.job}/excel").content)).active
+    sheet = load_workbook(io.BytesIO(boss.get(f"/api/jobs/{client.job}/excel", params={"which": "shortlist"}).content)).active
     assert sheet.max_row == 2
-    assert "HR changes the rules" in boss.post(f"/api/jobs/{client.job}/ask", json={"text": "remove excel"}).json()["reply"]
-    assert "Marcus Lee" in boss.post(f"/api/jobs/{client.job}/ask", json={"text": "why 1"}).json()["reply"]
+    assert "Ask for this change" in boss.post(f"/api/jobs/{client.job}/ask", json={"text": "remove excel"}).json()["reply"]
+    assert "Tan Wei Ling" in boss.post(f"/api/jobs/{client.job}/ask", json={"text": "why 1"}).json()["reply"]
     assert boss.put(f"/api/jobs/{client.job}", json={"title": "x"}).status_code == boss.put(f"/api/jobs/{client.job}/rules", json={"off": ["U1"]}).status_code == 403
-    assert boss.put("/api/company", json=COMPANY).status_code == 403
-    assert boss.post(f"/api/jobs/{client.job}/filled", json={"filled": True}).status_code == 403
+    assert boss.post(f"/api/jobs/{client.job}/filled", json={"filled": True}).status_code == boss.delete(f"/api/resumes/{people['Marcus Lee']['id']}").status_code == 403
+    assert boss.put("/api/company", json={**COMPANY, "education": 3}).json()["who"] == "HR"  # management asks too
+    assert client.get("/api/state").json()["company"]["education"] == 2
     decide(client, "Marcus Lee", "no")
-    assert boss.get(f"/api/jobs/{client.job}").json()["people"] == []
+    assert listed() == []
 
 
 def count(c, job_id, positions, hired):
@@ -480,19 +480,15 @@ def test_a_deleted_resume_comes_back_by_hand_only(client):
     assert client.people()["Marcus Lee"]["decision"] is None
 
 
-def test_administrator_sees_what_management_sees(client):
-    omar, grace = person(client, "Omar", "hr"), person(client, "Grace", "viewer")
-    with (client.cv / "Marcus Lee.pdf").open("rb") as f:
-        omar.post(f"/api/jobs/{client.job}/resumes", files={"files": ("Marcus Lee.pdf", f)})
-    theirs = omar.get(f"/api/jobs/{client.job}").json()["people"][0]
-    omar.post(f"/api/resumes/{theirs['id']}/decide", json={"decision": "shortlist"})
-    seen = lambda c, view="": c.get(f"/api/jobs/{client.job}{view}").json()["people"]
-    assert [p["sender"] for p in seen(client, "?view=management")] == [p["sender"] for p in seen(grace)] == ["Omar"]
-    assert client.get(f"/api/resumes/{theirs['id']}/file").status_code == 200
-    # the same file from two HR people is one person
-    client.post(f"/api/resumes/{client.people()['Marcus Lee']['id']}/decide", json={"decision": "shortlist"})
-    assert [p["sender"] for p in seen(grace)] in (["Nina and Omar"], ["Omar and Nina"])
-    assert len(seen(omar, "?view=management")) == 1
+def test_two_hr_people_and_one_shortlist(client):
+    omar = person(client, "Omar", "hr")
+    omar.post(f"/api/jobs/{client.job}/resumes", files=[("files", ("cv.pdf", (client.cv / "Marcus Lee.pdf").read_bytes()))])
+    theirs = omar.get(f"/api/jobs/{client.job}").json()["people"][0]["id"]
+    decide(client, "Marcus Lee", "shortlist"), decide(client, "Tan Wei Ling", "shortlist"), omar.post(f"/api/resumes/{theirs}/decide", json={"decision": "shortlist"})
+    for c in (client, omar):
+        page = c.get(f"/api/jobs/{client.job}", params={"which": "shortlist"}).json()["people"]
+        assert [(p["name"], p["by"]) for p in page] == [("Tan Wei Ling", "Nina"), ("Marcus Lee", "Nina and Omar")]
+    assert client.get("/api/state").json()["jobs"][0]["listed"] == 2
 
 
 def test_people_to_call_are_counted(client):

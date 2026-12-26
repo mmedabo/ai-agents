@@ -395,7 +395,7 @@ def screen(r: Resume, criteria: list[dict], company: dict, off: list[str], confi
         c["confirmed"] = confirmed.get(c["key"])
         if c["confirmed"] is not None:
             c.update(status="yes" if c["confirmed"] else "no", credit=float(c["confirmed"]), ask="",
-                     why=f"You recorded: {'yes' if c['confirmed'] else 'no'}. Before that: {c['why']}")
+                     why=f"A person says: {'yes' if c['confirmed'] else 'no'}. Before that: {c['why']}")
 
     by = lambda g: [c for c in checks if c["group"] == g]
     # a need that only a call can answer gives a question, and never changes the result

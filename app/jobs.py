@@ -1,7 +1,8 @@
-"""Jobs are shared. Only HR changes a job for everybody.
+"""Jobs are shared, and so are the rules that sort the people. Everybody can ask for a change, and one person answers: HR.
+When HR asks, management answers. Only before the first resume does HR set the rules alone.
 
 trials:   the rules that one person tries for one job. Only this person sees the effect.
-requests: what an employee asks for: a new job, or a change of a job. HR or management says yes or no.
+requests: a new job, a change of a job, of the company rules or of the words. An answered request stays: it says who asked for which rule, why, and who said yes.
 history:  who changed what in a job, and when. It only grows.
 """
 import json
@@ -11,7 +12,9 @@ from pathlib import Path
 
 from fastapi import HTTPException
 
-from . import rules
+from . import login, rules
+from .login import HR
+from .resume import LEVELS
 
 TABLES = """
     CREATE TABLE IF NOT EXISTS jobs(id INTEGER PRIMARY KEY, title TEXT, criteria TEXT, off TEXT DEFAULT '[]', folder TEXT UNIQUE,
@@ -22,7 +25,7 @@ TABLES = """
         rules TEXT, PRIMARY KEY(user, job));
     CREATE TABLE IF NOT EXISTS requests(id INTEGER PRIMARY KEY, user INTEGER REFERENCES users(id) ON DELETE CASCADE,
         job INTEGER REFERENCES jobs(id) ON DELETE CASCADE, change TEXT, note TEXT, made TEXT,
-        state TEXT DEFAULT 'waiting', answer TEXT DEFAULT '', answered TEXT, answered_by TEXT);
+        state TEXT DEFAULT 'waiting', answer TEXT DEFAULT '', answered TEXT, answered_by TEXT, what TEXT DEFAULT '', away INTEGER DEFAULT 0);
     CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY, job INTEGER REFERENCES jobs(id) ON DELETE CASCADE, at TEXT, name TEXT, what TEXT);"""
 NEWER = {"description": "TEXT DEFAULT ''", "department": "TEXT DEFAULT ''", "place": "TEXT DEFAULT ''", "trainable": "INTEGER DEFAULT 0", "reason": "TEXT DEFAULT ''"}
 RULES = ("criteria", "off", "trainable")
@@ -36,10 +39,11 @@ def now() -> str:
 
 def upgrade(con) -> None:
     """A database from an earlier version gets the newer columns."""
-    have = {c["name"] for c in con.execute("PRAGMA table_info(jobs)")}
-    for column, kind in NEWER.items():
-        if column not in have:
-            con.execute(f"ALTER TABLE jobs ADD COLUMN {column} {kind}")
+    for table, columns in {"jobs": NEWER, "requests": {"what": "TEXT DEFAULT ''", "away": "INTEGER DEFAULT 0"}}.items():
+        have = {c["name"] for c in con.execute(f"PRAGMA table_info({table})")}
+        for column, kind in columns.items():
+            if column not in have:
+                con.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
 
 
 # ---------- the shared job ----------
@@ -91,6 +95,22 @@ def save(con, job: dict) -> None:
 def difference(old: dict, new: dict) -> list[dict]:
     """[{sign: + - =, text}]: what new changes in old. For a new job, old is empty."""
     out, say = [], lambda sign, text: out.append({"sign": sign, "text": text})
+    if "company" in new:
+        a, b = old["company"], new["company"]
+        for key, name in {"places": "Lives in", "written_in": "Resume language", "speaks": "Speaks and writes"}.items():
+            for sign, some, other in (("+", b, a), ("-", a, b)):
+                for x in some.get(key, a[key]):
+                    if x not in other.get(key, a[key]):
+                        say(sign, f"{name}: {x}")
+        if b.get("education", a["education"]) != a["education"]:
+            say("=", f"Education: {LEVELS[a['education']]} → {LEVELS[b['education']]} or higher")
+        return out
+    if "words" in new:
+        for sign, words in (("+", new["words"]), ("-", new.get("forget", {}))):
+            for label, some in words.items():
+                for w in some:
+                    say(sign, f"“{w}” counts as {label}")
+        return out
     for key, name in DETAILS.items():
         if key in new and new[key] != old.get(key, new[key] if key in ("title", "hired") else None) and (new[key] or old.get(key)):
             say("=", f"{name}: {old[key]} → {new[key] or 'none'}" if old.get(key) else f"{name}: {new[key]}")
@@ -148,43 +168,104 @@ def tidy_trials(con, job_id: int) -> None:
 
 # ---------- ask, and say yes or no ----------
 
-def ask(con, user_id: int, job_id: int | None, change: dict, text: str) -> int:
-    """Ask for a new job (no job_id) or for a change. A second request for the same job joins the first one, while that one waits."""
-    if job_id:
-        if first := con.execute("SELECT change, note FROM requests WHERE user = ? AND job = ? AND state = 'waiting'", (user_id, job_id)).fetchone():
-            change, text = {**json.loads(first["change"]), **change}, " ".join(t for t in (first["note"], text.strip()) if t)
-        change = {k: v for k, v in change.items() if difference(get(con, job_id), {k: v})}
-        if not change:
-            raise HTTPException(400, "Nothing is different from the shared job.")
-        con.execute("DELETE FROM requests WHERE user = ? AND job = ? AND state = 'waiting'", (user_id, job_id))
-    return con.execute("INSERT INTO requests(user, job, change, note, made) VALUES (?,?,?,?,?)", (user_id, job_id, json.dumps(change), text.strip()[:500], now())).lastrowid
+def approver(con, role: str) -> str | None:
+    """Who answers a request of this role: HR. When HR asks, management answers. None: there is no management account, and HR answers for itself."""
+    if role not in HR:
+        return "HR"
+    return "CEO" if login.OPEN or con.execute("SELECT 1 FROM users WHERE role = 'viewer' AND secret != ''").fetchone() else None
 
 
-def requests(con, user: dict) -> list[dict]:
-    """For an employee: the own requests. For HR and management: everything that waits for a yes."""
-    own = user["id"] if user["role"] == "employee" else None
+def may_answer(user: dict, who: str | None) -> bool:
+    return user["role"] == "viewer" if who == "CEO" else user["role"] in HR
+
+
+def unused(con, job_id: int | None = None) -> bool:
+    """No resume is sorted by these rules yet."""
+    return not con.execute("SELECT 1 FROM resumes WHERE NOT removed AND job = coalesce(?, job)", (job_id,)).fetchone()
+
+
+def alone(con, user: dict, job_id: int | None = None) -> bool:
+    """HR sets the rules of a new job alone. After the first resume, a change needs a yes. Without a management account, HR answers for itself."""
+    return user["role"] in HR and (unused(con, job_id) or approver(con, user["role"]) is None)
+
+
+def _kind(change: dict) -> str:
+    return next((k for k in ("company", "words") if k in change), "job")
+
+
+def _base(con, job_id: int | None, shared: dict) -> dict:
+    """What a request changes: the shared job, or the company rules and the words."""
+    return get(con, job_id) if job_id else shared
+
+
+def _only_new(base: dict, change: dict) -> dict:
+    """Leave out what is the same as the shared rules."""
+    if "company" in change:
+        return {"company": {k: v for k, v in change["company"].items() if v != base["company"].get(k)}}
+    if "words" in change:
+        have = lambda label, w: w in base["words"].get(label, [])
+        return {"words": {label: [w for w in some if not have(label, w)] for label, some in change["words"].items()},
+                "forget": {label: [w for w in some if have(label, w)] for label, some in change.get("forget", {}).items()}}
+    return {k: v for k, v in change.items() if difference(base, {k: v})}
+
+
+def _joined(old: dict, new: dict) -> dict:
+    """Two requests of one person for the same thing become one."""
+    if "company" in new:
+        return {"company": {**old["company"], **new["company"]}}
+    if "words" in new:
+        return {k: {label: list(dict.fromkeys([*old[k].get(label, []), *new[k].get(label, [])])) for label in {**old[k], **new[k]}} for k in ("words", "forget")}
+    return {**old, **new}
+
+
+def ask(con, user_id: int, job_id: int | None, change: dict, text: str, shared: dict) -> int:
+    """Ask for a new job (no job_id), or for a change of a job, of the company rules or of the words. shared: {company, words} as everybody has them now.
+    A second request for the same thing joins the first one, while that one waits."""
+    kind, base, notes = _kind(change), {}, [text.strip()]
+    if job_id or kind != "job":
+        base = _base(con, job_id, shared)
+        change = _only_new(base, change)
+        waiting = con.execute("SELECT id, change, note FROM requests WHERE user = ? AND job IS ? AND state = 'waiting'", (user_id, job_id)).fetchall()
+        if first := next((r for r in waiting if _kind(json.loads(r["change"])) == kind), None):
+            change, notes = _joined(json.loads(first["change"]), change), [first["note"], *notes]
+        if not change or not difference(base, change):
+            raise HTTPException(400, "Nothing is different from the shared rules.")
+        if first:
+            con.execute("DELETE FROM requests WHERE id = ?", (first["id"],))
+    return con.execute("INSERT INTO requests(user, job, change, note, made, what) VALUES (?,?,?,?,?,?)",
+                       (user_id, job_id, json.dumps(change), " ".join(dict.fromkeys(n for n in notes if n))[:500], now(), in_words(difference(base, change)))).lastrowid
+
+
+def requests(con, user: dict, shared: dict) -> list[dict]:
+    """Every request, the waiting ones first. mine: this person asked. may: this person answers."""
     out = []
-    for row in con.execute("""SELECT r.*, u.name FROM requests r JOIN users u ON u.id = r.user
-            WHERE r.user = :own OR (:own IS NULL AND r.state = 'waiting') ORDER BY r.state = 'waiting' DESC, r.id DESC LIMIT 20""", {"own": own}).fetchall():
-        change, old = json.loads(row["change"]), get(con, row["job"]) if row["job"] else {}
-        out.append({**{k: row[k] for k in ("id", "job", "name", "note", "made", "state", "answer", "answered", "answered_by")},
-                    "title": old.get("title") or change["title"], "changes": difference(old, change) if row["state"] == "waiting" else [], "description": change.get("description", "")})
+    for row in con.execute("SELECT r.*, u.name, u.role FROM requests r JOIN users u ON u.id = r.user ORDER BY r.state = 'waiting' DESC, r.id DESC LIMIT 80").fetchall():
+        change, waits, who = json.loads(row["change"]), row["state"] == "waiting", approver(con, row["role"])
+        old = _base(con, row["job"], shared) if row["job"] or _kind(change) != "job" else {}
+        out.append({**{k: row[k] for k in ("id", "job", "name", "note", "made", "state", "answer", "answered", "answered_by", "what")}, "mine": row["user"] == user["id"] and not row["away"], "may": waits and may_answer(user, who), "who": who or "HR",
+                    "kind": "new" if not old else _kind(change), "title": {"company": "Company rules", "words": "Words that mean the same"}.get(_kind(change)) or old.get("title") or change["title"],
+                    "changes": difference(old, change) if waits else [], "description": change.get("description", "") if waits else ""})
     return out
 
 
-def answer(con, inbox: Path, request_id: int, user: dict, yes: bool, text: str) -> None:
-    row = con.execute("SELECT r.*, u.name FROM requests r JOIN users u ON u.id = r.user WHERE r.id = ? AND r.state = 'waiting'", (request_id,)).fetchone()
+def answer(con, inbox: Path, request_id: int, user: dict, yes: bool, text: str, shared: dict) -> dict:
+    """Say yes or no. After a yes, a change of a job works at once. Return a change of the company rules or of the words: the server keeps those."""
+    row = con.execute("SELECT r.*, u.name, u.role FROM requests r JOIN users u ON u.id = r.user WHERE r.id = ? AND r.state = 'waiting'", (request_id,)).fetchone()
     if not row:
         raise HTTPException(404, "This request does not wait any more.")
-    change, job_id = json.loads(row["change"]), row["job"]
+    who = approver(con, row["role"])
+    if not may_answer(user, who):
+        raise HTTPException(403, "The CEO answers this, because HR asks." if who == "CEO" else "HR answers this.")
+    change, job_id, kind = json.loads(row["change"]), row["job"], _kind(json.loads(row["change"]))
+    what = in_words(difference(_base(con, job_id, shared), change)) if job_id or kind != "job" else row["what"]
     if yes and job_id:
-        old = get_open(con, job_id)
-        save(con, {**old, **change})
+        save(con, {**get_open(con, job_id), **change})
         tidy_trials(con, job_id)
-        note(con, job_id, user["name"], f"Yes to {row['name']}: {in_words(difference(old, change))}")
-    elif yes:
+        note(con, job_id, user["name"], f"Yes to {row['name']}: {what}")
+    elif yes and kind == "job":
         job_id = add(con, inbox, change, row["user"])
         note(con, job_id, user["name"], f"Yes to {row['name']}: new job")
-    con.execute("UPDATE requests SET state = ?, job = ?, answer = ?, answered = ?, answered_by = ? WHERE id = ?", ("yes" if yes else "no", job_id, text.strip()[:500], now(), user["name"], request_id))
+    con.execute("UPDATE requests SET state = ?, job = ?, answer = ?, answered = ?, answered_by = ?, what = ? WHERE id = ?", ("yes" if yes else "no", job_id, text.strip()[:500], now(), user["name"], what or row["what"], request_id))
     if not yes and job_id:
         note(con, job_id, user["name"], f"No to {row['name']}" + (f": {text.strip()[:200]}" if text.strip() else ""))
+    return {**change, "user": row["user"]} if yes and kind != "job" else {}

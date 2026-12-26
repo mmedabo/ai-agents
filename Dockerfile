@@ -1,7 +1,7 @@
 FROM python:3.13-slim
 WORKDIR /srv
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt anthropic
 COPY app app
 RUN python -m app.model && useradd --uid 1000 desk
 ENV HR_DATA=/data HR_COMPANY=/data/company.json HR_HOST=0.0.0.0 PYTHONUNBUFFERED=1

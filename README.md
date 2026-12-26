@@ -1,6 +1,6 @@
 # Resume desk
 
-This app sorts resumes for a job and shows the reason for each result. It runs on one computer. It needs no AI account, and it sends no resume out. It can take resumes out of Outlook, if you allow that.
+This app sorts resumes for a job and shows the reason for each result. Fixed rules do the work, and the app learns better rules from the decisions of people. It runs on one computer. It needs no AI account, and it sends no resume out. It can take resumes out of Outlook, if you allow that.
 
 ## Start
 
@@ -23,29 +23,46 @@ To make the invented resumes as PDF and Word files: `pip install -r requirements
 
 To install it on a server or in Microsoft Teams, read [INSTALL.md](INSTALL.md).
 
-## The three profiles
+## The way of a person
+
+1. The rules sort the resumes: *Good fit*, *Maybe*, *Few matches* or *Not a fit*, with the proof.
+2. HR, the CEO or an employee puts good people on the **shortlist**. There is one shared shortlist for each job.
+3. An employee who knows the work checks the technical details: *technically good*, *not sure* or *not strong enough*. HR can skip this step.
+4. The CEO reads the short text and says **I want to meet** or **Not this one**.
+5. HR invites the person. The app writes the message, and HR sends it from the own email.
+
+Nobody hands a person over. The next step starts by itself, and each home page shows what waits.
 
 | | Employee | HR | CEO |
 |---|---|---|---|
-| Resumes and results | own desk | own desk, and people from employees | only the people that HR chose |
-| Jobs | asks for a job or a change | makes and changes jobs for everybody | says yes or no to requests |
-| Other rules for a job | tries them alone, then asks for a yes | tries them alone, then shares them | |
-| A good person | **Send to HR** | **Shortlist**: the CEO sees the person | **I want to meet** or **Not this one** |
+| Sees | the shortlist with the whole resume, and the own desk | a short text first, the own desk and the shortlist | a short text first, the people of HR and the shortlist |
+| Does | the technical check | runs the jobs, makes the shortlist, invites | says who to meet |
+| Other rules | asks HR | asks the CEO | asks HR |
 
-- One yes is enough, from HR or from the CEO. Each job keeps its history.
+## One person says yes to a rule
+
+- Everybody can read all rules, all requests and the words on the page **Admin**.
+- Everybody can ask for another rule. **HR** says yes or no. When HR asks, the **CEO** says yes or no.
+- A person sees the effect of other rules at once, but only on the own desk. After the yes, the rule works for everybody.
+- HR sets the rules of a new job alone, until the first resume is there.
 - Nobody can delete a job. HR moves it to the archive with a reason, and can open it again.
-- Words that HR adds work for everybody. Words of an employee work only for that employee.
+
+## The app learns, without AI
+
+- It compares its results with what people choose. When two people or more show the same thing, it proposes a better rule: a must-have that good people do not have, or a skill that they share.
+- **This result is wrong** and **Does this sorting help you?** lead to a better rule in a few clicks.
+- Mark words in a resume and choose what they count as.
+- A new job starts from the needs that the company used for the same kind of job.
+- **Admin**, **What I learned** shows every approved rule, who asked for it, why, and how often people decide the same as the app.
 
 ## How it feels
 
-- **Home** shows the pile of resumes that wait, the requests, and a chair for each position.
-- **All people** is the result page of a job: numbers, a summary, the table with filters, the top 3, two people side by side, and why the first ones are first. Click a row to see the proof, the strong points, the open points and the questions.
+- **Home** shows what waits for this person, the requests, and a chair for each position.
+- **All people** is the result page of a job: numbers, a summary, the table with filters, the top 3, two people side by side, and why the first ones are first.
 - **Quick replies** at the bottom: `1` top 3, `2` compare, `3` Excel, `4` ideas, `+ Mandarin`, `~ Telecom`, `- Excel`, `R2 = 1-3y`, `off U3`, `trainable on`, `why 4`, `who has SAP`.
-- **One by one:** the resume lies on the desk, with a highlighter stroke on each line that proves something. Choose with S, A or N. **Undo** takes the last choice back.
-- **Teach:** mark words in a resume and choose what they count as.
-- **Words** shows all words that mean the same, in English and Chinese, by department. It also makes a rules file for Microsoft Copilot.
+- **One by one:** first the short text, then the whole resume with a highlighter stroke on each line that proves something. Choose with S, A or N. **Undo** takes the last choice back.
 
-The interface is in `app/static`: four files of JavaScript, one style file and two typefaces with an open license. It has no build step.
+The interface is in `app/static`: five files of JavaScript, one style file and two typefaces with an open license. It has no build step.
 
 ## How it decides
 
@@ -53,8 +70,9 @@ The interface is in `app/static`: four files of JavaScript, one style file and t
 2. `resume.py` finds the facts: work dates, education, location, languages. It does not use age, gender, race, religion, marital status or nationality.
 3. `rules.py` checks each requirement and calculates the score. It keeps the line of the resume that proves each answer.
 4. `summary.py` writes the sentences around a result: who the person is, strong points, open points, questions, and the summary of the list. Every sentence comes from the resume or from a check.
-5. `words.json` holds the words that mean the same, in English and Chinese. HR can add words in the app.
-6. `model.py` finds lines with a similar meaning when no word matches. It can only say "please check". It cannot decide.
+5. `pool.py` keeps the shortlist and says whose turn it is. `jobs.py` keeps the requests and who may say yes. `learn.py` proposes better rules.
+6. `words.json` holds the words that mean the same, in English and Chinese. People can add words in the app.
+7. `model.py` finds lines with a similar meaning when no word matches. It can only say "please check". It cannot decide.
 
 | Part of the score | Points |
 |---|---|
@@ -74,19 +92,26 @@ With **Also people who can learn the job**, a person who misses something is *Ma
 
 A need that a resume cannot answer, such as "willing to travel", gives a question and never changes the result.
 
-## A second opinion from Gemini, if you want it
+## An AI model as a helper, if you want it
 
-The app works without an AI service. With a key for the Gemini API, HR and employees also see the button **Ask Gemini**:
+The app works without AI. The rules always work first and alone. A connected model helps only where they stop:
 
-- Gemini looks for a line in the resume that answers an open point. A person then says **Yes, it is met** or **This proves nothing**.
-- Gemini reads scanned PDF files. After that, the fixed rules check the text as usual.
-- Gemini never changes a result. A line that is not in the resume does not count.
+- It looks for a line in the resume that answers an open point. A person then says **Yes, it is met** or **This proves nothing**. A line that is not in the resume does not count.
+- It reads scanned PDF files (Claude and Gemini only). After that, the rules check the text as usual.
+- It writes an invitation, questions or a polite no in a nicer way than the fixed sentences.
 
-**Caution: the text of the resume goes to Google.** The app first takes out everything above the first heading, the name, the email address, the phone number, private facts and the references. A scan goes there as a whole file. With a free key, Google can use the text for its own products. Do not use a free key for real people.
+Write these lines into a file `.env` beside this file, then start the app again:
 
-1. Make a key for the Gemini API in Google AI Studio.
-2. Write this line into the file `.env` beside this file: `HR_GEMINI_KEY=your-key`
-3. Start the app again.
+| Model | Lines in `.env` |
+|---|---|
+| Small model on this computer, for example with Ollama or LM Studio | `HR_AI=openai`<br>`HR_AI_URL=http://localhost:11434/v1`<br>`HR_AI_MODEL=qwen3:4b-instruct` |
+| Claude. First run `pip install anthropic`. | `HR_AI=claude`<br>`HR_AI_KEY=your-key` |
+| Gemini | `HR_AI=gemini`<br>`HR_AI_KEY=your-key` |
+| Every other service with the OpenAI format | `HR_AI=openai`<br>`HR_AI_URL=https://…/v1`<br>`HR_AI_MODEL=…`<br>`HR_AI_KEY=your-key` |
+
+**Caution: with a cloud service, the text of the resume leaves the computer.** The app first takes out everything above the first heading, the name, the email address, the phone number, private facts and the references. A scan goes there as a whole file. For real people, first ask the person who looks after data protection. With a free Gemini key, Google can use the text for its own products.
+
+With a model on this computer, nothing leaves it. Small models make mistakes: one of them took “exam planned for March 2027” as proof for a certificate. For this reason, a person confirms each line.
 
 ## Settings
 
@@ -96,8 +121,9 @@ The app works without an AI service. With a key for the Gemini API, HR and emplo
 | `HR_DATA` | Database and stored files | `client-data/app` |
 | `HR_COMPANY` | First company rules. After a change in the app, the app uses its own copy. | `client-data/company.json` |
 | `HR_LOGIN` | `on`: people sign in with an account | off on this computer, always on for a server |
-| `HR_GEMINI_KEY` | Key for the Gemini API. Without it, no text goes to Google. | off |
-| `HR_GEMINI_MODEL` | Gemini model | `gemini-flash-latest` |
+| `HR_AI` | `claude`, `gemini` or `openai` (every service with this format, also on this computer) | off |
+| `HR_AI_KEY`, `HR_AI_MODEL`, `HR_AI_URL` | The key, the model and the address. Claude and Gemini need only the key. | |
+| `HR_AI_SECONDS` | How long the app waits for the model | `180` |
 | `PORT` | Port | `8000` |
 | `HR_HOST` | Address where the app answers | `127.0.0.1`, this computer only |
 | `HR_HTTPS` | Set to `1` behind a proxy that gives https | off |

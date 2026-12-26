@@ -1,8 +1,8 @@
 // The three profiles, and what goes between them: requests, and yes or no.
 const PEOPLE = {
-  employee: ["Employee", "Sorts resumes with the shared rules.", ["Own desk, own results", "Can ask for a new job or other rules", "Sends the best people to HR"]],
-  hr: ["HR", "Runs the jobs and decides who goes on.", ["Makes jobs and rules for everybody", "Says yes or no to requests", "Puts people on the shortlist"]],
-  ceo: ["CEO", "Meets the best people, and follows the open positions.", ["Sees only people that HR chose", "Says who to meet", "Says yes or no to requests"]],
+  employee: ["Employee", "Checks the technical details.", ["Looks closely at the shortlist", "Can add own resumes too", "Can ask for other rules"]],
+  hr: ["HR", "Skims the resumes and makes the shortlist.", ["Runs the jobs", "Says yes or no to other rules", "Invites the people"]],
+  ceo: ["CEO", "Skims the people and says who to meet.", ["Reads a short text, not the resume", "Follows the open positions", "Says yes or no when HR wants other rules"]],
 }
 // One line drawing for each profile, in the style of the chairs.
 function face(key) {
@@ -18,18 +18,18 @@ function face(key) {
 }
 const sit = guard(async (key, stay) => {
   await api("profile", "POST", {name: key})
-  if (!stay || /^#(who|job-\d+-seen)/.test(location.hash)) history.pushState(null, "", "#home")
+  if (!stay || /^#(who|job-\d+-next)/.test(location.hash)) history.pushState(null, "", stay ? location.hash.replace("-next", "-list") : "#home")
   await arrive()
 })
 function chooseProfile(m) {
   S = job = null; people = []; view = "who"
-  const waits = p => [p.meet && `${plural(p.meet, "person", "people")} to meet`, p.key !== "employee" && p.requests && plural(p.requests, "request"), p.read && `${plural(p.read, "resume")} to read`].filter(Boolean)
+  const waits = p => [p.people && `${plural(p.people, "person", "people")} to ${{ceo: "meet", check: "check", invite: "invite"}[p.step]}`, p.requests && plural(p.requests, "request"), p.read && `${plural(p.read, "resume")} to read`].filter(Boolean)
   document.title = "Resume desk"; $("pen").hidden = true
   $("top").replaceChildren(h("span.home", {}, "Resume desk"))
   $("desk").replaceChildren(h("section.who", {}, h("h1", {}, "Who sits at the desk?"),
     h("div.seats", {}, m.profiles.map(p => h("button.seat", {onclick: () => sit(p.key), "aria-label": `Open as ${p.label}`}, face(p.key), h("h2", {}, p.label), h("p", {}, PEOPLE[p.key][1]), h("ul", {}, PEOPLE[p.key][2].map(t => h("li", {}, t))),
       waits(p).length > 0 && h("p.waits", {}, h("span.pen.c-ask", {}, waits(p).join(" · ")))))),
-    h("p.fine", {}, m.empty ? [h("button.btn", {onclick: examples}, "Fill the desk with examples"), " Invented jobs and people, so that each profile has something to see."] : "There is no sign-in for now. Each profile has an own desk and own results. The jobs are shared.")))
+    h("p.fine", {}, m.empty ? [h("button.btn", {onclick: examples}, "Fill the desk with examples"), " Invented jobs and people, so that each profile has something to see."] : "There is no sign-in for now. The jobs, the rules and the shortlist are shared. Each profile has an own desk for resumes.")))
 }
 const examples = guard(async e => { e.target.disabled = true; e.target.textContent = "One moment…"; try { await api("examples", "POST") } finally { await begin() } })
 // Always in the top bar: one click shows the same place with other eyes.
@@ -38,20 +38,7 @@ const seats = () => h("div.seats-small", {role: "group", "aria-label": "Profile"
 // ---------- requests ----------
 const HUES = {"+": "yes", "-": "no", "=": "ask"}, sign = c => ({"+": "+ ", "-": "− "}[c.sign] || "")
 const changeList = cs => h("ul.changes", {}, cs.map(c => h("li", {}, h("span.pen.c-" + HUES[c.sign], {}, sign(c) + c.text))))
-function requestList() {
-  const mine = S.me.role === "employee", list = S.requests || []
-  if (!list.length) return
-  const settle = (r, yes) => yes ? guard(async () => { await api("requests/" + r.id, "POST", {yes: true}); await refresh(); tell(r.job ? `${r.title}: the change works for everybody now.` : `${r.title} is an open job now.`) })() : sayNo(r)
-  const forget = r => guard(async () => { await api("requests/" + r.id, "DELETE"); await refresh() })()
-  return h("section.asks", {}, h("h2", {}, mine ? "What you asked for" : plural(list.length, "request waits", "requests wait") + " for your yes"),
-    list.map(r => h("div.ask", {}, h("div", {}, h("h3", {}, mine ? r.title : r.job ? `${r.name} wants to change ${r.title}` : `${r.name} asks for a new job: ${r.title}`),
-        r.note && h("p", {}, `“${r.note}”`), r.changes.length > 0 && changeList(r.changes), r.description && h("details", {}, h("summary", {}, "Read the job description"), h("div.jobtext", {}, r.description))),
-      h("div.acts", {}, !mine ? [h("button.btn", {onclick: () => settle(r, true)}, "Yes"), h("button.btn.pale", {onclick: () => settle(r, false)}, "No…")]
-        : r.state === "waiting" ? [h("span.pen.c-ask", {}, "Waits for HR or the CEO"), h("button.link", {onclick: () => forget(r)}, "Take it back")]
-          : [h("span.pen.c-" + (r.state === "yes" ? "yes" : "no"), {}, `${r.answered_by} said ${r.state}`), r.answer && h("p", {}, `“${r.answer}”`), h("button.link", {onclick: () => forget(r)}, "Put away")]))))
-}
-function sayNo(r) {
-  const why = h("textarea", {id: "why", style: "min-height:90px", placeholder: "For example: not before March"})
-  box(h("h2", {}, "Say no"), h("p", {}, `${r.name} reads your answer. The shared job stays as it is.`), h("label.f", {htmlFor: "why"}, "Why? One sentence helps"), why,
-    foot("Say no", async () => { await api("requests/" + r.id, "POST", {yes: false, text: why.value}); close(); await refresh() }))
+const requestList = () => {
+  const forMe = S.requests.filter(q => q.may), mine = S.requests.filter(q => q.mine)
+  return [forMe.length > 0 && h("section.asks", {}, h("h2", {}, plural(forMe.length, "request waits", "requests wait") + " for your yes"), forMe.map(oneRequest)), mine.length > 0 && h("section.asks.mine", {}, h("h2", {}, "What you asked for"), mine.map(oneRequest))]
 }

@@ -21,7 +21,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from pydantic import BaseModel
 
-from . import ask, gemini, jobs, login, model, outlook, reader, rules, summary
+from . import ai, ask, jobs, learn, letters, login, model, outlook, pool, reader, rules, summary
 from .resume import LANGUAGES, LEVELS, PLACES, Resume
 
 ROOT = Path(__file__).parent.parent
@@ -38,11 +38,11 @@ HTTPS = os.environ.get("HR_HTTPS") == "1"  # set this behind a proxy that gives 
 LOCAL = ("127.0.0.1", "localhost", "::1", "[::1]")
 # No sign-in while the app is being built: one click opens a profile. That is safe only when nobody else can reach the app,
 # so a server always asks for the sign-in.
-OPEN = os.environ.get("HR_LOGIN", "off") != "on" and HOST in LOCAL and not HTTPS
+OPEN = login.OPEN = os.environ.get("HR_LOGIN", "off") != "on" and HOST in LOCAL and not HTTPS
 COOKIE, PROFILE = "desk", "profile"
 MAIL_EVERY = float(os.environ.get("HR_MAIL_EVERY", 5))  # minutes
 NO_LOGIN = {"/api/me", "/api/login", "/api/setup", "/api/profile", "/api/examples"}
-VIEWER_MAY_SEND = re.compile(r"/api/(?:logout|password|profile|requests/\d+|resumes/\d+/answer|jobs/\d+/ask)")
+VIEWER_MAY_SEND = re.compile(r"/api/(?:logout|password|profile|jobs|jobs/\d+/ask|requests(?:/\d+)?|resumes/\d+/(?:opinion|decide|letter)|company|words/ask|feedback|keep)")
 # Only this site and Microsoft Teams may show the app inside a page. The second host is for the Teams library.
 SAFETY = {"Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
           "connect-src 'self' https://res.cdn.office.net; frame-ancestors 'self' https://teams.microsoft.com https://*.teams.microsoft.com https://*.cloud.microsoft",
@@ -67,11 +67,10 @@ def start() -> None:
     (DATA / "files").mkdir(parents=True, exist_ok=True)
     INBOX.mkdir(parents=True, exist_ok=True)
     with closing(db()) as con, con:
-        con.executescript(login.TABLES + outlook.TABLES + jobs.TABLES + """
+        con.executescript(login.TABLES + outlook.TABLES + jobs.TABLES + pool.TABLE + learn.TABLES + """
             CREATE TABLE IF NOT EXISTS resumes(id INTEGER PRIMARY KEY, job INTEGER REFERENCES jobs(id) ON DELETE CASCADE,
                 owner INTEGER REFERENCES users(id) ON DELETE CASCADE, filename TEXT, sha TEXT, received TEXT, text TEXT, starts TEXT, vectors BLOB,
-                decision TEXT, decided TEXT, said TEXT, origin TEXT, removed INTEGER DEFAULT 0, sender INTEGER REFERENCES users(id) ON DELETE SET NULL, gemini TEXT, UNIQUE(job, owner, sha));
-            CREATE TABLE IF NOT EXISTS answers(job INTEGER REFERENCES jobs(id) ON DELETE CASCADE, sha TEXT, value TEXT, note TEXT, name TEXT, at TEXT, PRIMARY KEY(job, sha));
+                decision TEXT, decided TEXT, said TEXT, origin TEXT, removed INTEGER DEFAULT 0, sender INTEGER REFERENCES users(id) ON DELETE SET NULL, second TEXT, UNIQUE(job, owner, sha));
             CREATE TABLE IF NOT EXISTS confirmed(resume INTEGER REFERENCES resumes(id) ON DELETE CASCADE, key TEXT, value INTEGER, PRIMARY KEY(resume, key));
             CREATE TABLE IF NOT EXISTS loose(id INTEGER PRIMARY KEY, user INTEGER REFERENCES users(id) ON DELETE CASCADE, filename TEXT, sha TEXT,
                 origin TEXT, link TEXT, reason TEXT);
@@ -81,13 +80,24 @@ def start() -> None:
         if "note" not in {c["name"] for c in con.execute("PRAGMA table_info(outlook)")}:
             con.execute("ALTER TABLE outlook ADD COLUMN note TEXT")
         jobs.upgrade(con)
+        pool.upgrade(con)
         have = {c["name"] for c in con.execute("PRAGMA table_info(resumes)")}
-        for column in {"decision", "decided", "said", "origin", "gemini"} - have:
+        if "gemini" in have:
+            con.execute("ALTER TABLE resumes RENAME COLUMN gemini TO second")
+            have.add("second")
+        for column in {"decision", "decided", "said", "origin", "second"} - have:
             con.execute(f"ALTER TABLE resumes ADD COLUMN {column} TEXT")
         if "sender" not in have:
             con.execute("ALTER TABLE resumes ADD COLUMN sender INTEGER REFERENCES users(id) ON DELETE SET NULL")
         if "shortlist" in have and "decision" not in have:
             con.execute("UPDATE resumes SET decision = 'shortlist' WHERE shortlist")
+        if not setting(con, "words shared"):  # earlier, the words of HR worked for everybody at once
+            first: dict[str, list[str]] = {}
+            for (user_id,) in con.execute("SELECT id FROM users WHERE role IN ('admin', 'hr') ORDER BY id").fetchall():
+                for label, words in learned(con, user_id).items():
+                    first[label] = list(dict.fromkeys([*first.get(label, []), *words]))
+                con.execute("DELETE FROM settings WHERE name = ?", (f"words {user_id}",))
+            put(con, "words shared", first)
 
 
 def setting(con, name: str) -> str | None:
@@ -95,24 +105,20 @@ def setting(con, name: str) -> str | None:
     return row[0] if row else None
 
 
-def learned(con, user_id: int) -> dict[str, list[str]]:
-    """The words that this person taught the app."""
-    return json.loads(setting(con, f"words {user_id}") or "{}")
+def put(con, name: str, value) -> None:
+    con.execute("INSERT OR REPLACE INTO settings VALUES (?, ?)", (name, json.dumps(value)))
 
 
-def words_of_hr(con) -> dict[str, list[str]]:
-    """HR teaches the app for everybody."""
-    out: dict[str, list[str]] = {}
-    for (user_id,) in con.execute("SELECT id FROM users WHERE role IN ('admin', 'hr') ORDER BY id").fetchall():
-        for label, words in learned(con, user_id).items():
-            out[label] = list(dict.fromkeys([*out.get(label, []), *words]))
-    return out
+def learned(con, user_id: int | None = None) -> dict[str, list[str]]:
+    """The words that this person taught the app. Without a person: the words that everybody has."""
+    return json.loads(setting(con, f"words {user_id or 'shared'}") or "{}")
 
 
-def use_words(con, user_id: int) -> None:
+def use_words(con, user_id: int | None = None) -> None:
+    """Without a person: only the shared words, so that everybody sees the same result."""
     rules.words_in_use.set(rules.WORDS)
     extra: dict[str, list[str]] = {}
-    for words in (words_of_hr(con), learned(con, user_id)):
+    for words in (learned(con), learned(con, user_id) if user_id else {}):
         for label, more in words.items():
             extra[label] = [*(extra.get(label) or rules.meanings(label)[1]), *more]
     rules.words_in_use.set({**rules.WORDS, **extra})
@@ -127,6 +133,41 @@ def me(request: Request, con) -> dict:
 def company(con) -> dict:
     saved = setting(con, "company") or (COMPANY_FILE.read_text("utf-8") if COMPANY_FILE.exists() else "{}")
     return {**rules.COMPANY, **json.loads(saved)}
+
+
+def shared(con) -> dict:
+    """The rules that work for every job."""
+    return {"company": company(con), "words": learned(con)}
+
+
+def do(con, user: dict, job_id: int | None, change: dict) -> None:
+    """Change the shared rules now."""
+    if job_id:
+        old = jobs.get_open(con, job_id)
+        jobs.save(con, {**old, **change})
+        if changes := jobs.difference(old, change):
+            jobs.note(con, job_id, user["name"], jobs.in_words(changes))
+        jobs.tidy_trials(con, job_id)
+    elif "company" in change:
+        put(con, "company", {**company(con), **change["company"]})
+    else:
+        words = learned(con)
+        for label, more in change["words"].items():
+            words[label] = list(dict.fromkeys([*words.get(label, []), *more]))
+        for label, some in change.get("forget", {}).items():
+            words[label] = [w for w in words.get(label, []) if w not in some]
+        put(con, "words shared", {label: some for label, some in words.items() if some})
+        for (name,) in con.execute("SELECT name FROM settings WHERE name GLOB 'words [0-9]*'").fetchall():  # what everybody has is nobody's own word any more
+            own = json.loads(setting(con, name))
+            put(con, name, {label: left for label, some in own.items() if (left := [w for w in some if w not in words.get(label, [])])})
+
+
+def do_or_ask(con, user: dict, job_id: int | None, change: dict, note: str) -> dict:
+    """HR sets the rules of a new job alone. After that, one person must say yes."""
+    if jobs.alone(con, user, job_id):
+        do(con, user, job_id, change)
+        return {"done": True}
+    return {"asked": jobs.ask(con, user["id"], job_id, change, note, shared(con)), "who": jobs.approver(con, user["role"])}
 
 
 def hr_only(request: Request) -> dict:
@@ -248,17 +289,20 @@ def is_open(c: dict) -> bool:
     return c["group"] != "company" and c["kind"] != "ask" and c["status"] in ("partly", "missing")
 
 
-def results(con, job: dict, owner: int, one: int | None = None, listed: bool = False) -> tuple[list[dict], dict[int, Resume]]:
-    """The people of one HR user, sorted, with the reasons. With one: only that resume."""
-    use_words(con, owner)
-    rows = con.execute("SELECT * FROM resumes WHERE job = ? AND owner = ? AND NOT removed AND id = coalesce(?, id) AND (NOT ? OR decision = 'shortlist')", (job["id"], owner, one, listed)).fetchall()
-    marks: dict[int, dict] = {}
-    for m in con.execute("SELECT c.* FROM confirmed c JOIN resumes r ON r.id = c.resume WHERE r.job = ? AND r.owner = ?", (job["id"], owner)):
+def confirmed(con, job_id: int) -> dict[int, dict[str, bool]]:
+    """{resume: {need: yes or no}}, what the owners of the resumes know."""
+    marks: dict[int, dict[str, bool]] = {}
+    for m in con.execute("SELECT c.* FROM confirmed c JOIN resumes r ON r.id = c.resume WHERE r.job = ?", (job_id,)):
         marks.setdefault(m["resume"], {})[m["key"]] = bool(m["value"])
+    return marks
+
+
+def judge(con, job: dict, rows: list, marks: dict[int, dict[str, bool]]) -> tuple[list[dict], dict[int, Resume]]:
+    """Check resumes against the rules of a job. Sort the people, the best one first, with the reasons."""
     company_rules, today = company(con), datetime.now().date().isoformat()
     people, resumes = [], {}
     for row in rows:
-        base = {"id": row["id"], "sha": row["sha"], "file": row["filename"], "received": row["received"], "decision": row["decision"], "origin": row["origin"], "sender": None, "today": row["received"][:10] == today}
+        base = {"id": row["id"], "sha": row["sha"], "file": row["filename"], "received": row["received"], "decision": row["decision"], "origin": row["origin"], "opinions": {}, "turn": "", "by": "", "today": row["received"][:10] == today}
         if not row["text"]:
             people.append({**base, **UNREAD, "name": row["filename"],
                            "verdict": "This is an old Word file (.doc). I cannot read it. Open it, save it as PDF, and add it again." if row["filename"].lower().endswith(".doc") else
@@ -268,12 +312,12 @@ def results(con, job: dict, owner: int, one: int | None = None, listed: bool = F
         starts = json.loads(row["starts"])
         vectors = (starts, np.frombuffer(row["vectors"], np.float32).reshape(len(starts), -1)) if row["vectors"] and model.ready() else None
         result = rules.screen(r, job["criteria"], company_rules, job["off"], marks.get(row["id"], {}), vectors, job["trainable"])
-        second = json.loads(row["gemini"] or "{}")
-        for c in result["checks"]:  # what Gemini found. It changes nothing until a person says yes.
+        second = json.loads(row["second"] or "{}")
+        for c in result["checks"]:  # what the AI found. It changes nothing until a person says yes.
             if is_open(c) and c["key"] in second.get("points", {}):
-                c["gemini"] = second["points"][c["key"]] or {}
+                c["found"] = second["points"][c["key"]] or {}
         if second.get("scan"):
-            result["flags"].insert(0, "Gemini read this scan. Compare important lines with the original file.")
+            result["flags"].insert(0, "The AI read this scan. Compare important lines with the original file.")
         people.append({**base, "name": r.name, "text": r.shown, "heads": [l.start for l in r.lines if l.heading], **result, **summary.about(r, result, job["place"])})
     order = list(TIERS)
     people.sort(key=lambda p: (order.index(p["tier"]), -(p["score"] or 0), p["name"]))
@@ -283,51 +327,48 @@ def results(con, job: dict, owner: int, one: int | None = None, listed: bool = F
     return people, resumes
 
 
+def results(con, job: dict, owner: int, one: int | None = None) -> tuple[list[dict], dict[int, Resume]]:
+    """The own desk of one person. With one: only that resume."""
+    use_words(con, owner)
+    rows = con.execute("SELECT * FROM resumes WHERE job = ? AND owner = ? AND NOT removed AND id = coalesce(?, id)", (job["id"], owner, one)).fetchall()
+    return judge(con, job, rows, confirmed(con, job["id"]))
+
+
 def shortlist(con, job: dict) -> list[dict]:
-    """The people that HR sent to the shortlist of this job."""
-    out = []
+    """The shared list. The shared rules and words sort it, so that everybody sees the same. What a colleague marked in the technical check counts."""
     if job["filled"]:
         return []
-    for owner, name in con.execute("SELECT DISTINCT u.id, u.name FROM resumes r JOIN users u ON u.id = r.owner WHERE r.job = ? AND r.decision = 'shortlist' AND NOT r.removed AND u.role IN ('admin', 'hr')", (job["id"],)).fetchall():
-        for p in results(con, job, owner, listed=True)[0]:
-            twin = next((o for o in out if o["sha"] == p["sha"]), None)
-            if twin:  # two HR people sent the same resume: show it one time, with the better result
-                twin["sender"] += f" and {name}"
-                if (p["score"] or 0) > (twin["score"] or 0):
-                    twin.update({k: v for k, v in p.items() if k != "sender"})
-            else:
-                out.append({**p, "sender": name})
-    order = list(TIERS)
-    out.sort(key=lambda p: (order.index(p["tier"]), -(p["score"] or 0), p["name"]))
-    rules.stand_out([p for p in out if p["tier"] != "unread"])
-    for n, p in enumerate(out, 1):
-        p["rank"] = n
-    return out
-
-
-def ceo_says(con, job_id: int) -> dict[str, dict]:
-    """What management answered about the people on the shortlist: {sha: {value: meet or pass, note, name, at}}."""
-    return {r["sha"]: {k: r[k] for k in ("value", "note", "name", "at")} for r in con.execute("SELECT * FROM answers WHERE job = ?", (job_id,))}
-
-
-def people_for(con, job: dict, user: dict) -> list[dict]:
-    """The people that this person sees, with what the others did."""
-    answers = ceo_says(con, job["id"])
-    if user["role"] == "viewer":
-        return [{**p, "answer": answers.get(p["sha"])} for p in shortlist(con, job)]
-    people = results(con, job, user["id"])[0]
-    if user["role"] == "employee":
-        at_hr = {r["sha"]: "gone" if r["removed"] else r["decision"] or "waiting" for r in con.execute(
-            "SELECT r.sha, r.decision, r.removed FROM resumes r JOIN users u ON u.id = r.owner WHERE r.job = ? AND u.role IN ('admin', 'hr')", (job["id"],))}
-        for p in people:
-            p["sent"] = at_hr.get(p["sha"], "gone") if p["decision"] == "shortlist" else None
-    else:
-        senders = dict(con.execute("SELECT r.sha, u.name FROM resumes r JOIN users u ON u.id = r.sender WHERE r.job = ? AND r.owner = ?", (job["id"], user["id"])).fetchall())
-        for p in people:
-            p["sender"] = senders.get(p["sha"])
+    use_words(con)
+    said, members, marks = pool.opinions(con, job["id"]), pool.members(con, job["id"]), confirmed(con, job["id"])
+    for sha, (row, *_) in members.items():
+        marks[row["id"]] = {**marks.get(row["id"], {}), **said.get(sha, {}).get("check", {}).get("marks", {})}
+    people = judge(con, job, [rows[0] for rows in members.values()], marks)[0]
     for p in people:
-        p["answer"] = answers.get(p["sha"]) if p["decision"] == "shortlist" and p.get("sent") in (None, "shortlist") else None
+        p["by"] = " and ".join(dict.fromkeys(row["chosen_by"] for row in members[p["sha"]]))
+    return with_opinions(con, job, people)
+
+
+def with_opinions(con, job: dict, people: list[dict]) -> list[dict]:
+    """What the others said about the people on the shortlist, and whose turn it is."""
+    said = pool.opinions(con, job["id"])
+    for p in people:
+        if p["decision"] == "shortlist" and not job["filled"]:
+            p["opinions"] = {step: o for step, o in said.get(p["sha"], {}).items() if o["value"]}
+            p["turn"] = pool.turn(said.get(p["sha"], {}))
     return people
+
+
+def people_for(con, job: dict, user: dict, on_list: bool) -> list[dict]:
+    """The shortlist, or the desk: the own one, and for management the people on the desks of HR."""
+    if on_list:
+        return shortlist(con, job)
+    if user["role"] != "viewer":
+        return with_opinions(con, job, results(con, job, user["id"])[0])
+    if job["filled"]:  # the archive is for HR
+        return []
+    use_words(con)
+    rows = {r["sha"]: r for r in con.execute("SELECT r.* FROM resumes r JOIN users u ON u.id = r.owner WHERE r.job = ? AND NOT r.removed AND u.role IN ('admin', 'hr') ORDER BY r.decision = 'shortlist', r.id DESC", (job["id"],))}
+    return with_opinions(con, job, judge(con, job, list(rows.values()), confirmed(con, job["id"]))[0])
 
 
 @app.middleware("http")
@@ -419,10 +460,10 @@ def who_am_i(request: Request):
 
 def what_waits(con, user: dict) -> dict:
     """The numbers on the card of a profile."""
-    open_jobs = [j for j in all_jobs(con) if not j["filled"]]
-    read = con.execute("SELECT count(*) FROM resumes r JOIN jobs j ON j.id = r.job WHERE r.owner = ? AND r.decision IS NULL AND NOT r.removed AND j.filled IS NULL", (user["id"],)).fetchone()[0]
-    return {"name": user["name"], "read": read, "meet": sum(j["listed"] - j["answered"] for j in open_jobs) if user["role"] == "viewer" else 0,
-            "requests": sum(r["state"] == "waiting" for r in jobs.requests(con, user))}
+    todo = [j for j in with_numbers(con, all_jobs(con), user) if not j["filled"]]
+    add = lambda key: sum(j[key] for j in todo)
+    step = {"viewer": "ceo", "employee": "check"}.get(user["role"], "invite")
+    return {"name": user["name"], "read": 0 if user["role"] == "viewer" else add("waiting"), "step": step, "people": add(step), "requests": sum(q["may"] for q in jobs.requests(con, user, shared(con)))}
 
 
 class Profile(BaseModel):
@@ -537,39 +578,46 @@ def delete_user(user_id: int, request: Request):
 # ---------- jobs and resumes ----------
 
 def all_jobs(con, user_id: int | None = None) -> list[dict]:
-    """Every job, open ones first, with the numbers that management follows. No name and no result of a person."""
+    """Every job, open ones first, with the numbers that everybody can follow. No name and no result of a person."""
     today, out = datetime.now().date(), []
     for row in con.execute("SELECT id FROM jobs ORDER BY filled IS NOT NULL, id DESC").fetchall():
         job = jobs.get(con, row["id"], user_id)
         job["described"] = bool(job.pop("description"))  # long, and the list does not show it
-        listed = {r["sha"] for r in con.execute("SELECT DISTINCT r.sha FROM resumes r JOIN users u ON u.id = r.owner WHERE r.job = ? AND r.decision = 'shortlist' AND NOT r.removed AND u.role IN ('admin', 'hr')", (job["id"],))}
-        answers = [a["value"] for sha, a in ceo_says(con, job["id"]).items() if sha in listed]
+        job.update(pool.numbers(con, job["id"]))
         job["received"] = con.execute("SELECT count(DISTINCT sha) FROM resumes WHERE job = ? AND NOT removed", (job["id"],)).fetchone()[0]
-        job["listed"], job["answered"], job["meet"] = len(listed), len(answers), answers.count("meet")
         job["days"] = ((datetime.fromisoformat(job["filled"]).date() if job["filled"] else today) - datetime.fromisoformat(job["created"]).date()).days
         out.append(job)
     return out
 
 
+def with_numbers(con, some: list[dict], user: dict) -> list[dict]:
+    """The numbers of the own desk. For management: the desks of HR."""
+    today = datetime.now().date().isoformat()
+    for job in some:
+        if user["role"] == "viewer":
+            job["count"] = con.execute("SELECT count(DISTINCT r.sha) FROM resumes r JOIN users u ON u.id = r.owner WHERE r.job = ? AND NOT r.removed AND u.role IN ('admin', 'hr')", (job["id"],)).fetchone()[0]
+            job["today"] = job["waiting"] = job["asking"] = 0
+        else:
+            job["count"], job["today"], job["waiting"], job["asking"] = con.execute("""SELECT count(*), coalesce(sum(substr(received, 1, 10) = ?), 0), coalesce(sum(decision IS NULL), 0), coalesce(sum(decision = 'ask'), 0)
+                FROM resumes WHERE job = ? AND owner = ? AND NOT removed""", (today, job["id"], user["id"])).fetchone()
+    return some
+
+
 @app.get("/api/state")
 def state(request: Request):
     with closing(db()) as con:
-        user, today = me(request, con), datetime.now().date().isoformat()
-        common = {"me": user, "requests": jobs.requests(con, user), "company": company(con), "reasons": jobs.REASONS, "gemini": gemini.ready()}
+        user = me(request, con)
+        every = jobs.requests(con, user, shared(con))
+        common = {"me": user, "requests": [q for q in every if q["may"] or q["mine"]], "asks": jobs.approver(con, user["role"]), "company": company(con), "offices": rules.COMPANY["offices"], "reasons": jobs.REASONS, "ai": ai.about(),
+                  "places": list(PLACES), "languages": list(LANGUAGES)}
         if user["role"] == "viewer":
-            return {**common, "jobs": [{**j, "count": j["listed"], "today": 0, "waiting": j["listed"] - j["answered"], "asking": 0} for j in all_jobs(con)]}
+            return {**common, "jobs": with_numbers(con, all_jobs(con), user)}
         for row in con.execute("SELECT id FROM jobs").fetchall():
             scan(con, jobs.get(con, row["id"]))
-        shown = all_jobs(con, user["id"])
-        for job in shown:
-            job["count"], job["today"], job["waiting"], job["asking"] = con.execute("""SELECT count(*), coalesce(sum(substr(received, 1, 10) = ?), 0), coalesce(sum(decision IS NULL), 0), coalesce(sum(decision = 'ask'), 0)
-                FROM resumes WHERE job = ? AND owner = ? AND NOT removed""", (today, job["id"], user["id"])).fetchone()
-            if user["role"] == "employee":  # only the people that this employee sent
-                job["meet"] = con.execute("SELECT count(*) FROM answers a JOIN resumes r ON r.job = a.job AND r.sha = a.sha WHERE a.job = ? AND a.value = 'meet' AND r.owner = ? AND r.decision = 'shortlist'", (job["id"], user["id"])).fetchone()[0]
         week = con.execute("""SELECT count(*) AS reviewed, coalesce(sum((said = 'good' AND decision = 'no') OR (said = 'no' AND decision = 'shortlist')), 0) AS differed
             FROM resumes WHERE owner = ? AND NOT removed AND decision IS NOT NULL AND decided >= ?""", (user["id"], (datetime.now() - timedelta(days=7)).isoformat())).fetchone()
-        return {**common, "week": dict(week), "loose": loose(con, user["id"]), "outlook": {"ready": outlook.ready() and bool(user["mail"]), **mail_state(con, user["id"])}, "jobs": shown,
-                "inbox": str(INBOX), "places": list(PLACES), "languages": list(LANGUAGES), "model": model.ready()}
+        return {**common, "week": dict(week), "loose": loose(con, user["id"]), "outlook": {"ready": outlook.ready() and bool(user["mail"]), **mail_state(con, user["id"])},
+                "jobs": with_numbers(con, all_jobs(con, user["id"]), user), "inbox": str(INBOX), "model": model.ready()}
 
 
 def mail_state(con, user_id: int) -> dict:
@@ -592,14 +640,14 @@ def positions_excel():
     with closing(db()) as con:
         every = all_jobs(con)
     status = lambda j: f"Archive, {j['filled']}: {jobs.REASONS[j['reason']]}" if j["filled"] else "Open"
-    rows = [["Job", "Department", "Place", "Open positions", "Filled positions", "All positions", "Status", "Opened on", "Days open", "Resumes received", "On the shortlist", "Management wants to meet"]]
-    rows += [[j["title"], j["department"], j["place"], 0 if j["filled"] else j["positions"] - j["hired"], j["hired"], j["positions"], status(j), j["created"], j["days"], j["received"], j["listed"], j["meet"]] for j in every]
-    return workbook("open-positions.xlsx", rows, [34, 20, 14, 14, 14, 14, 34, 14, 12, 16, 16, 16])
+    rows = [["Job", "Department", "Place", "Open positions", "Filled positions", "All positions", "Status", "Opened on", "Days open", "Resumes received", "On the shortlist", "In the technical check", "Management wants to meet", "Invited"]]
+    rows += [[j["title"], j["department"], j["place"], 0 if j["filled"] else j["positions"] - j["hired"], j["hired"], j["positions"], status(j), j["created"], j["days"], j["received"], j["listed"], j["check"], j["meet"], j["invited"]] for j in every]
+    return workbook("open-positions.xlsx", rows, [34, 20, 14, 14, 14, 14, 34, 14, 12, 16, 16, 16, 16, 12])
 
 
 @app.post("/api/jobs")
 def new_job(request: Request, text: str = Form(""), title: str = Form(""), positions: int = Form(1), department: str = Form(""), place: str = Form(""), note: str = Form(""), file: UploadFile | None = File(None)):
-    """HR makes a job. An employee asks for one."""
+    """HR makes a job. Everybody else asks HR for one."""
     if file and file.filename:
         path = DATA / "files" / ("jd-" + secrets.token_hex(8) + Path(file.filename).suffix.lower())
         path.write_bytes(file.file.read(MAX_BYTES))
@@ -613,8 +661,8 @@ def new_job(request: Request, text: str = Form(""), title: str = Form(""), posit
         read = rules.suggest(text if text.strip() else title)
         job = {"title": title or read["title"], "criteria": read["criteria"], "positions": positions, "description": text.strip(),
                "department": department.strip()[:60] or read["department"] or rules.suggest(title or read["title"])["department"], "place": place.strip()[:60] or read["place"]}
-        if user["role"] == "employee":
-            return {"asked": jobs.ask(con, user["id"], None, job, note)}
+        if user["role"] not in login.HR:
+            return {"asked": jobs.ask(con, user["id"], None, job, note, shared(con)), "who": "HR"}
         job_id = jobs.add(con, INBOX, job, user["id"])
         jobs.note(con, job_id, user["name"], "New job")
         return {"unused": read["unused"], **jobs.get(con, job_id)}
@@ -631,25 +679,42 @@ def copy_job(job_id: int, request: Request):
 
 
 @app.get("/api/jobs/{job_id}")
-def show_job(job_id: int, request: Request, view: str = ""):
+def show_job(job_id: int, request: Request, which: str = ""):
+    """which=shortlist: the shared list, with the shared rules."""
     with closing(db()) as con:
-        user = me(request, con)
-        management = user["role"] == "viewer" or view == "management" and user["role"] in login.HR  # HR can look at what management sees
-        job = jobs.get(con, job_id, None if management else user["id"])
-        if not management:
+        user, on_list = me(request, con), which == "shortlist"
+        job = jobs.get(con, job_id, None if on_list or user["role"] == "viewer" else user["id"])
+        if user["role"] != "viewer":
             scan(con, job)
-        people = people_for(con, job, {**user, "role": "viewer"} if management else user)
-        mine = learned(con, user["id"])
+        people = people_for(con, job, user, on_list)
+        mine, ours = learned(con, user["id"]), learned(con)
         use_words(con, user["id"])
         for c in job["criteria"]:
             req = rules.understand(c["text"])
-            c["label"], c["name"] = req["label"], req.get("name", req["label"])
-            c["words"] = list({w.lstrip("=~").lower(): w.lstrip("=~") for w in req["terms"] if w.lstrip("=~").lower() != c["name"].lower()}.values()) if req["kind"] == "skill" else None
-            c["learned"] = mine.get(c["name"], [])
-            # the word group that HR can add to by marking words in a resume
+            c["label"], c["name"], c["kind"] = req["label"], req.get("name", req["label"]), req["kind"]
+            c["words"] = [*{w.lstrip("=~").lower(): w.lstrip("=~") for w in req["terms"] if w.lstrip("=~").lower() != c["name"].lower()}.values()] if req["kind"] == "skill" else None
+            c["learned"], c["ours"] = mine.get(c["name"], []), ours.get(c["name"], [])
+            # the word group that a person can add to by marking words in a resume
             c["teach"] = (c["name"] if req["kind"] == "skill" else req["topic"] if req["kind"] == "years" else "").split(" or ")[0]
-        return {"job": job, "people": people, "note": summary.batch(people) if people else "", "best": summary.best(people), "ideas": rules.ideas(job["title"], job["criteria"]),
-                "history": jobs.history(con, job_id), "asked": next((q for q in jobs.requests(con, user) if q["job"] == job_id and q["state"] == "waiting"), None) if user["role"] == "employee" else None}
+        ideas = {**rules.ideas(job["title"], job["criteria"]), "ours": learn.from_earlier_jobs(con, job, [jobs.get(con, j["id"]) for j in con.execute("SELECT id FROM jobs")])}
+        return {"job": job, "which": "shortlist" if on_list else "", "people": people, "note": summary.batch(people) if people else "", "best": summary.best(people), "ideas": ideas, "history": jobs.history(con, job_id),
+                "asked": next((q for q in jobs.requests(con, user, shared(con)) if q["job"] == job_id and q["state"] == "waiting" and q["mine"]), None), "noticed": noticed(con, job_id, user)}
+
+
+def noticed(con, job_id: int, user: dict) -> list[dict]:
+    """What the decisions say about the shared rules of this job. Only people that this person may see are the proof: the shortlist, and the last decisions on the own desk."""
+    job = jobs.get(con, job_id)
+    if job["filled"]:
+        return []
+    on_list, own = shortlist(con, job), []
+    if user["role"] != "viewer":
+        rows = con.execute("SELECT * FROM resumes WHERE job = ? AND owner = ? AND NOT removed AND decision IN ('shortlist', 'no') ORDER BY decided DESC LIMIT 80", (job_id, user["id"])).fetchall()
+        own = judge(con, job, rows, confirmed(con, job_id))[0]
+    stopped = {p["sha"] for p in on_list if p["turn"] == "stopped"}
+    refused = {p["sha"]: p for p in [*own, *on_list] if p["checks"] and (p["sha"] in stopped or p["decision"] == "no")}
+    liked = {p["sha"]: p for p in [*own, *on_list] if p["checks"] and p["decision"] == "shortlist" and p["sha"] not in refused}
+    kept = dict(con.execute("SELECT what, seen FROM kept WHERE user = ? AND job = ?", (user["id"], job_id)).fetchall())
+    return learn.noticed(job, list(liked.values()), list(refused.values()), kept)
 
 
 def read_criteria(criteria: list[dict]) -> list[dict]:
@@ -680,15 +745,14 @@ class JobChange(BaseModel):
 
 @app.put("/api/jobs/{job_id}")
 def change_job(job_id: int, body: JobChange, request: Request):
-    """HR changes the job for everybody."""
+    """HR changes the details of a job for everybody. The rules of a used job need a yes: see share_rules."""
     user = hr_only(request)
     with closing(db()) as con, con:
         me(request, con)
-        old, new = jobs.get_open(con, job_id), body.fields()
-        jobs.save(con, {**old, **new})
-        if changes := jobs.difference(old, new):
-            jobs.note(con, job_id, user["name"], jobs.in_words(changes))
-        jobs.tidy_trials(con, job_id)
+        new = body.fields()
+        if any(k in new for k in jobs.RULES) and jobs.difference(jobs.get_open(con, job_id), {k: v for k, v in new.items() if k in jobs.RULES}) and not jobs.alone(con, user, job_id):
+            raise HTTPException(400, "The CEO says yes or no to a change of the rules. Try the change first, then ask.")
+        do(con, user, job_id, new)
     return {"ok": True}
 
 
@@ -701,7 +765,7 @@ class JobRules(BaseModel):
 
 @app.put("/api/jobs/{job_id}/rules")
 def try_rules(job_id: int, body: JobRules, request: Request):
-    """Each person can try other rules. Only this person sees the effect."""
+    """Each person can try other rules. Only this person sees the effect. HR sets the rules of a new job at once for everybody."""
     with closing(db()) as con, con:
         user = me(request, con)
         job, unused = jobs.get_open(con, job_id, user["id"]), []
@@ -713,7 +777,10 @@ def try_rules(job_id: int, body: JobRules, request: Request):
         for key in ("off", "trainable"):
             if getattr(body, key) is not None:
                 job[key] = getattr(body, key)
-        jobs.try_rules(con, user["id"], job_id, job)
+        if user["role"] in login.HR and jobs.unused(con, job_id):
+            do(con, user, job_id, {k: job[k] for k in jobs.RULES})
+        else:
+            jobs.try_rules(con, user["id"], job_id, job)
     return {"ok": True, "unused": unused}
 
 
@@ -731,17 +798,10 @@ class Note(BaseModel):
 
 @app.post("/api/jobs/{job_id}/rules")
 def share_rules(job_id: int, body: Note, request: Request):
-    """HR: these rules are for everybody now. An employee asks for that."""
+    """The rules that this person tries shall work for everybody: ask for it."""
     with closing(db()) as con, con:
         user = me(request, con)
-        tried = {k: v for k, v in jobs.get_open(con, job_id, user["id"]).items() if k in jobs.RULES}
-        if user["role"] == "employee":
-            return {"asked": jobs.ask(con, user["id"], job_id, tried, body.note)}
-        old = jobs.get(con, job_id)
-        jobs.save(con, {**old, **tried})
-        jobs.note(con, job_id, user["name"], jobs.in_words(jobs.difference(old, tried)))
-        jobs.tidy_trials(con, job_id)
-    return {"ok": True}
+        return do_or_ask(con, user, job_id, {k: v for k, v in jobs.get_open(con, job_id, user["id"]).items() if k in jobs.RULES}, body.note)
 
 
 class AskFor(BaseModel):
@@ -752,12 +812,12 @@ class AskFor(BaseModel):
 
 @app.post("/api/requests")
 def ask_for(body: AskFor, request: Request):
-    """An employee asks for other details of a job: title, department, place, positions or description."""
-    change = JobChange(**{k: v for k, v in body.change.items() if k in ("title", "department", "place", "positions", "description")}).fields()
+    """Everybody can ask for a change of a job: a rule, or a detail such as the title or the place."""
+    change = JobChange(**{k: v for k, v in body.change.items() if k in (*jobs.RULES, "title", "department", "place", "positions", "description")}).fields()
     with closing(db()) as con, con:
         user = me(request, con)
         jobs.get_open(con, body.job)
-        return {"asked": jobs.ask(con, user["id"], body.job, change, body.note)}
+        return do_or_ask(con, user, body.job, change, body.note)
 
 
 class Answer(BaseModel):
@@ -767,20 +827,20 @@ class Answer(BaseModel):
 
 @app.post("/api/requests/{request_id}")
 def answer_request(request_id: int, body: Answer, request: Request):
-    """HR or management says yes or no. One yes is enough."""
+    """One person answers: HR, or the CEO when HR asks. After a yes, the change works for everybody at once."""
     with closing(db()) as con, con:
         user = me(request, con)
-        if user["role"] == "employee":
-            raise HTTPException(403, "HR or the CEO answers this.")
-        jobs.answer(con, INBOX, request_id, user, body.yes, body.text)
+        if change := jobs.answer(con, INBOX, request_id, user, body.yes, body.text, shared(con)):
+            do(con, user, None, change)
     return {"ok": True}
 
 
 @app.delete("/api/requests/{request_id}")
 def forget_request(request_id: int, request: Request):
-    """Take a request back, or put an answered one away."""
+    """Take a request back. An answered one only leaves the home page: it belongs to the knowledge of the company."""
     with closing(db()) as con, con:
-        con.execute("DELETE FROM requests WHERE id = ? AND user = ?", (request_id, request.state.user["id"]))
+        con.execute("DELETE FROM requests WHERE id = ? AND user = ? AND state = 'waiting'", (request_id, request.state.user["id"]))
+        con.execute("UPDATE requests SET away = 1 WHERE id = ? AND user = ?", (request_id, request.state.user["id"]))
     return {"ok": True}
 
 
@@ -828,27 +888,29 @@ def delete_resume(resume_id: int, request: Request):
     """Delete the content of a resume. Keep only its fingerprint, so the folder scan does not add it again."""
     with closing(db()) as con, con:
         sha = own_resume(con, resume_id, request.state.user)["sha"]
-        con.execute("UPDATE resumes SET removed = 1, decision = NULL, origin = NULL, text = '', filename = '', starts = '[]', vectors = NULL, gemini = NULL WHERE id = ?", (resume_id,))
+        con.execute("UPDATE resumes SET removed = 1, decision = NULL, origin = NULL, text = '', filename = '', starts = '[]', vectors = NULL, second = NULL, sender = NULL WHERE id = ?", (resume_id,))
         con.execute("DELETE FROM confirmed WHERE resume = ?", (resume_id,))
         drop_files(con, [sha])
     return {"ok": True}
 
 
-def on_the_shortlist(con, resume_id: int) -> sqlite3.Row | None:
-    """A resume that management may see."""
-    return con.execute("SELECT r.* FROM resumes r JOIN jobs j ON j.id = r.job JOIN users u ON u.id = r.owner WHERE r.id = ? AND r.decision = 'shortlist' AND NOT r.removed AND j.filled IS NULL AND u.role IN ('admin', 'hr')", (resume_id,)).fetchone()
+def on_the_shortlist(con, resume_id: int) -> sqlite3.Row:
+    """A resume that everybody may see."""
+    row = con.execute("SELECT r.* FROM resumes r JOIN jobs j ON j.id = r.job WHERE r.id = ? AND r.decision = 'shortlist' AND NOT r.removed AND j.filled IS NULL", (resume_id,)).fetchone()
+    if not row:
+        raise HTTPException(404, "This resume does not exist.")
+    return row
+
+
+def on_a_desk_of_hr(con, resume_id: int) -> sqlite3.Row | None:
+    return con.execute("SELECT r.* FROM resumes r JOIN jobs j ON j.id = r.job JOIN users u ON u.id = r.owner WHERE r.id = ? AND NOT r.removed AND j.filled IS NULL AND u.role IN ('admin', 'hr')", (resume_id,)).fetchone()
 
 
 @app.get("/api/resumes/{resume_id}/file")
 def original(resume_id: int, request: Request):
+    user = request.state.user
     with closing(db()) as con:
-        row = None
-        if request.state.user["role"] != "employee":  # what HR sent to the shortlist
-            row = on_the_shortlist(con, resume_id)
-            if not row and request.state.user["role"] == "viewer":
-                raise HTTPException(404, "This resume does not exist.")
-        if not row:
-            row = own_resume(con, resume_id, request.state.user)
+        row = con.execute("SELECT * FROM resumes WHERE id = ? AND owner = ? AND NOT removed", (resume_id, user["id"])).fetchone() or user["role"] == "viewer" and on_a_desk_of_hr(con, resume_id) or on_the_shortlist(con, resume_id)
     kind = Path(row["filename"]).suffix.lower()
     return FileResponse(DATA / "files" / (row["sha"] + kind), filename=row["filename"], content_disposition_type="inline" if kind == ".pdf" else "attachment")
 
@@ -856,11 +918,16 @@ def original(resume_id: int, request: Request):
 class Confirm(BaseModel):
     key: str
     value: bool | None
+    shortlist: bool = False  # a mark of the technical check: everybody sees it
 
 
 @app.post("/api/resumes/{resume_id}/confirm")
 def confirm(resume_id: int, body: Confirm, request: Request):
     with closing(db()) as con, con:
+        if body.shortlist:
+            row = on_the_shortlist(con, resume_id)
+            pool.mark(con, row["job"], row["sha"], body.key, body.value, request.state.user["name"], jobs.now())
+            return {"ok": True}
         own_resume(con, resume_id, request.state.user)
         con.execute("DELETE FROM confirmed WHERE resume = ? AND key = ?", (resume_id, body.key))
         if body.value is not None:
@@ -868,50 +935,68 @@ def confirm(resume_id: int, body: Confirm, request: Request):
     return {"ok": True}
 
 
-# ---------- Gemini ----------
+# ---------- the AI helper ----------
 
-@app.exception_handler(gemini.Problem)
-async def gemini_problem(_, error):
+@app.exception_handler(ai.Problem)
+async def ai_problem(_, error):
     return JSONResponse({"detail": str(error)}, 400)
 
 
-@app.post("/api/resumes/{resume_id}/gemini")
+def one_person(con, resume_id: int, user: dict) -> tuple[sqlite3.Row, dict, dict, dict[int, Resume]]:
+    """A resume of the own desk, or a person on the shortlist: (row, job, person, resumes)."""
+    row = con.execute("SELECT * FROM resumes WHERE id = ? AND owner = ? AND NOT removed", (resume_id, user["id"])).fetchone() or on_the_shortlist(con, resume_id)
+    job = jobs.get_open(con, row["job"], user["id"] if row["owner"] == user["id"] else None)  # another person must not see the try-outs of the owner
+    [person], resumes = results(con, job, row["owner"], resume_id)
+    return row, job, person, resumes
+
+
+@app.post("/api/resumes/{resume_id}/ai")
 def second_opinion(resume_id: int, request: Request):
-    """Gemini reads a scan, or looks for proof of the open points. A person says yes or no to each line."""
-    if not gemini.ready():
-        raise HTTPException(400, "Gemini is off. README.md shows how to switch it on.")
+    """The AI reads a scan, or looks for proof of the open points. A person says yes or no to each line."""
     with closing(db()) as con:
-        user = me(request, con)
-        row = own_resume(con, resume_id, user)
-        job = jobs.get_open(con, row["job"], user["id"])
-        [person], resumes = results(con, job, user["id"], resume_id)
+        row, job, person, resumes = one_person(con, resume_id, me(request, con))
     if not row["text"]:
         if not row["filename"].lower().endswith(".pdf"):
-            raise HTTPException(400, "Gemini reads only PDF files. Save this file as PDF, and add it again.")
-        text = gemini.read_scan((DATA / "files" / (row["sha"] + ".pdf")).read_bytes())
+            raise HTTPException(400, "The AI reads only PDF files. Save this file as PDF, and add it again.")
+        text = ai.read_scan((DATA / "files" / (row["sha"] + ".pdf")).read_bytes())
         with closing(db()) as con, con:
-            con.execute("UPDATE resumes SET text = ?, starts = ?, vectors = ?, gemini = ? WHERE id = ? AND NOT removed", (text, *for_model(text), json.dumps({"scan": True}), resume_id))
+            con.execute("UPDATE resumes SET text = ?, starts = ?, vectors = ?, second = ? WHERE id = ? AND NOT removed", (text, *for_model(text), json.dumps({"scan": True}), resume_id))
         return {"read": True, "found": 0}
     points = {c["key"]: f"Speaks {c['label']}" if c["kind"] == "language" else c["label"] for c in person["checks"] if is_open(c)}
-    found = gemini.look(resumes[resume_id], job["title"], points) if points else {}
+    found = ai.look(resumes[resume_id], job["title"], points) if points else {}
     keep_findings(resume_id, found)
     return {"read": False, "found": sum(f is not None for f in found.values())}
 
 
-@app.delete("/api/resumes/{resume_id}/gemini")
+@app.delete("/api/resumes/{resume_id}/ai")
 def no_proof(resume_id: int, key: str, request: Request):
     """The person says: this line proves nothing. The point stays open."""
     with closing(db()) as con:
-        own_resume(con, resume_id, request.state.user)
+        one_person(con, resume_id, request.state.user)
     keep_findings(resume_id, {key: None})
     return {"ok": True}
+
+
+class Letter(BaseModel):
+    kind: str  # invite, ask or no
+    nicer: bool = False  # written by the model
+
+
+@app.post("/api/resumes/{resume_id}/letter")
+def letter(resume_id: int, body: Letter, request: Request):
+    """A short message to the person. Nothing is sent: a person reads it, changes it and copies it."""
+    if body.kind not in letters.KINDS:
+        raise HTTPException(400, "This message does not exist.")
+    with closing(db()) as con:
+        _, job, person, _ = one_person(con, resume_id, me(request, con))
+    return (letters.nicer if body.nicer else letters.plain)(body.kind, person, job)
 
 
 def keep_findings(resume_id: int, found: dict) -> None:
     with closing(db()) as con, con:
         con.execute("BEGIN IMMEDIATE")
-        saved = json.loads(con.execute("SELECT gemini FROM resumes WHERE id = ?", (resume_id,)).fetchone()[0] or "{}")
-        con.execute("UPDATE resumes SET gemini = ? WHERE id = ? AND NOT removed", (json.dumps({**saved, "points": {**saved.get("points", {}), **found}}), resume_id))
+        saved = json.loads(con.execute("SELECT second FROM resumes WHERE id = ?", (resume_id,)).fetchone()[0] or "{}")
+        con.execute("UPDATE resumes SET second = ? WHERE id = ? AND NOT removed", (json.dumps({**saved, "points": {**saved.get("points", {}), **found}}), resume_id))
 
 
 class Decide(BaseModel):
@@ -921,32 +1006,41 @@ class Decide(BaseModel):
 @app.post("/api/resumes/{resume_id}/decide")
 def decide(resume_id: int, body: Decide, request: Request):
     """The person decides: shortlist, ask or no. The app never decides. It keeps what it said, to compare later.
-    The shortlist of HR goes to management. The shortlist of an employee goes to HR."""
+    "shortlist" puts the person on the shared list: the technical check starts."""
     if body.decision not in ("shortlist", "ask", "no", None):
         raise HTTPException(400, "This decision does not exist.")
     with closing(db()) as con, con:
-        user = request.state.user
-        row = own_resume(con, resume_id, user)
-        job = jobs.get_open(con, row["job"], user["id"])
-        said = results(con, job, user["id"], resume_id)[0][0]["tier"]
-        con.execute("UPDATE resumes SET decision = ?, decided = ?, said = ? WHERE id = ?", (body.decision, datetime.now().isoformat(timespec="seconds"), said, resume_id))
-        if user["role"] == "employee":
-            pass_to_hr(con, job, row, user, body.decision == "shortlist")
+        user, viewer = request.state.user, request.state.user["role"] == "viewer"
+        row = on_a_desk_of_hr(con, resume_id) if viewer else own_resume(con, resume_id, user)
+        if not row or viewer and body.decision not in ("shortlist", None):
+            raise HTTPException(404, "This resume does not exist." if not row else "You can only put a person on the shortlist.")
+        if viewer and body.decision is None and row["sender"] != user["id"]:
+            raise HTTPException(403, "HR put this person on the shortlist. Say “Not this one”.")
+        job = jobs.get_open(con, row["job"], row["owner"])
+        said = results(con, job, row["owner"], resume_id)[0][0]["tier"]
+        con.execute("UPDATE resumes SET decision = ?, decided = ?, said = ?, sender = ? WHERE id = ?", (body.decision, jobs.now(), said, user["id"] if viewer and body.decision else None, resume_id))
     return {"ok": True}
 
 
-def pass_to_hr(con, job: dict, row: sqlite3.Row, user: dict, send: bool) -> None:
-    """HR gets an own copy of the resume, and decides alone. The employee can take it back until then."""
-    if not send:
-        con.execute("DELETE FROM resumes WHERE job = ? AND sha = ? AND sender = ? AND decision IS NULL", (job["id"], row["sha"], user["id"]))
-        return
-    hr = con.execute("SELECT id FROM users WHERE role IN ('admin', 'hr') ORDER BY id = ? DESC, id LIMIT 1", (job["creator"],)).fetchone()
-    if not hr:
-        raise HTTPException(400, "There is no HR person yet.")
-    copy = con.execute("""INSERT OR IGNORE INTO resumes(job, owner, filename, sha, received, text, starts, vectors, origin, gemini, sender)
-        SELECT job, ?, filename, sha, ?, text, starts, vectors, origin, gemini, ? FROM resumes WHERE id = ?""", (hr["id"], jobs.now(), user["id"], row["id"]))
-    if copy.rowcount:  # what the employee asked the person already
-        con.execute("INSERT INTO confirmed SELECT ?, key, value FROM confirmed WHERE resume = ?", (copy.lastrowid, row["id"]))
+class Opinion(BaseModel):
+    step: str  # check, ceo or hr
+    value: str | None
+    note: str = ""
+
+
+@app.post("/api/resumes/{resume_id}/opinion")
+def opinion(resume_id: int, body: Opinion, request: Request):
+    """One step of a person on the shortlist. The next step starts by itself."""
+    user = request.state.user
+    own = {"check": user["role"] == "employee" or user["role"] in login.HR and body.value in ("skip", None), "ceo": user["role"] == "viewer", "hr": user["role"] in login.HR}
+    if body.step not in pool.VALUES or body.value not in (*pool.VALUES[body.step], None):
+        raise HTTPException(400, "This answer does not exist.")
+    if not own[body.step]:
+        raise HTTPException(403, {"check": "A technical colleague answers here.", "ceo": "Only management can answer here.", "hr": "Only HR can do this."}[body.step])
+    with closing(db()) as con, con:
+        row = on_the_shortlist(con, resume_id)
+        pool.say(con, row["job"], row["sha"], body.step, body.value, body.note, user["name"], jobs.now())
+    return {"ok": True}
 
 
 @app.post("/api/examples")
@@ -960,63 +1054,43 @@ def examples():
             raise HTTPException(400, "The desk is not empty.")
         who = {key: login.profile(con, key) for key in login.PROFILES}
         if not setting(con, "company") and not COMPANY_FILE.exists():
-            con.execute("INSERT INTO settings VALUES ('company', ?)", (json.dumps(data["company"]),))
-        rules.words_in_use.set(rules.WORDS)
+            put(con, "company", data["company"])
+        use_words(con)
         ids = []
         for example in data["jobs"]:
-            user, read = who[example["who"]], rules.suggest(example["text"])
+            read = rules.suggest(example["text"])
             ids.append(job_id := jobs.add(con, INBOX, {**{k: read[k] for k in ("title", "criteria", "department", "place")}, "positions": example["positions"], "hired": example["hired"], "description": example["text"].strip()}, who["hr"]["id"]))
             con.execute("UPDATE jobs SET created = ? WHERE id = ?", ((datetime.now() - timedelta(days=example["days"])).date().isoformat(), job_id))
             jobs.note(con, job_id, who["hr"]["name"], "New job")
-            job, shas = jobs.get(con, job_id), {}
+            job = jobs.get(con, job_id)
             for name, text in example["resumes"].items():
-                take_in(con, job_id, user["id"], Path(name).stem + ".txt", text.encode())
-                shas[name] = hashlib.sha256(text.encode()).hexdigest()
-            for name in example.get("scans", []):  # a photo has no text
-                take_in(con, job_id, user["id"], name, b"a photo of a resume")
-
-            def choose(owner: dict, choices: dict) -> None:
-                for name, choice in choices.items():
-                    row = con.execute("SELECT * FROM resumes WHERE job = ? AND owner = ? AND sha = ?", (job_id, owner["id"], shas[name])).fetchone()
+                owner, sha = who["employee" if name in example.get("employee", []) else "hr"], hashlib.sha256(text.encode()).hexdigest()
+                take_in(con, job_id, owner["id"], Path(name).stem + ".txt", text.encode())
+                if choice := example["decisions"].get(name):
+                    row = con.execute("SELECT id FROM resumes WHERE job = ? AND sha = ?", (job_id, sha)).fetchone()
                     con.execute("UPDATE resumes SET decision = ?, decided = ?, said = ? WHERE id = ?", (choice, jobs.now(), results(con, job, owner["id"], row["id"])[0][0]["tier"], row["id"]))
-                    if owner["role"] == "employee" and choice == "shortlist":
-                        pass_to_hr(con, job, row, owner, True)
-            choose(user, example["decisions"])
-            choose(who["hr"], example.get("hr", {}))
-            for name, (value, note) in example.get("answers", {}).items():
-                con.execute("INSERT INTO answers VALUES (?,?,?,?,?,?)", (job_id, shas[name], value, note, who["ceo"]["name"], jobs.now()))
+                for step, (value, note) in example.get("opinions", {}).get(name, {}).items():
+                    pool.say(con, job_id, sha, step, value, note, who["employee" if step == "check" else "ceo"]["name"], jobs.now())
+            for name in example.get("scans", []):  # a photo has no text
+                take_in(con, job_id, who["hr"]["id"], name, b"a photo of a resume")
             if example.get("closed"):
                 con.execute("UPDATE jobs SET filled = ?, filled_by = ? WHERE id = ?", (datetime.now().date().isoformat(), who["hr"]["name"], job_id))
         for asked in data["requests"]:
+            user = who[asked["who"]]
             if "text" in asked:
                 read = rules.suggest(asked["text"])
                 change, job_id = {**{k: read[k] for k in ("title", "criteria", "department", "place")}, "positions": asked["positions"], "description": asked["text"].strip()}, None
             else:
                 job_id = ids[asked["job"]]
                 changed = ask.answer(asked["say"], jobs.get(con, job_id), [], {})["job"]
-                jobs.try_rules(con, who["employee"]["id"], job_id, changed)
+                jobs.try_rules(con, user["id"], job_id, changed)
                 change = {k: changed[k] for k in jobs.RULES}
-            jobs.ask(con, who["employee"]["id"], job_id, change, asked["note"])
-    return {"ok": True}
-
-
-class Meet(BaseModel):
-    value: str | None  # meet, pass or nothing
-    note: str = ""
-
-
-@app.post("/api/resumes/{resume_id}/answer")
-def management_answers(resume_id: int, body: Meet, request: Request):
-    """Management says about a person on the shortlist: "I want to meet" or "Not this one"."""
-    user = request.state.user
-    if user["role"] != "viewer" or body.value not in ("meet", "pass", None):
-        raise HTTPException(403, "Only management can answer here.")
-    with closing(db()) as con, con:
-        if not (row := on_the_shortlist(con, resume_id)):
-            raise HTTPException(404, "This resume does not exist.")
-        con.execute("DELETE FROM answers WHERE job = ? AND sha = ?", (row["job"], row["sha"]))
-        if body.value:
-            con.execute("INSERT INTO answers VALUES (?,?,?,?,?,?)", (row["job"], row["sha"], body.value, body.note.strip()[:300], user["name"], jobs.now()))
+            jobs.ask(con, user["id"], job_id, change, asked["note"], shared(con))
+        for lesson in data["learned"]:
+            request_id = jobs.ask(con, who[lesson["who"]]["id"], None, {"words": lesson["words"], "forget": {}}, lesson["note"], shared(con))
+            do(con, who["hr"], None, jobs.answer(con, INBOX, request_id, who["hr"], True, "", shared(con)))
+        for said in data["feedback"]:
+            con.execute("INSERT INTO feedback(user, job, helps, note, at) VALUES (?,?,?,?,?)", (who[said["who"]]["id"], ids[said["job"]], said["helps"], said["note"], jobs.now()))
     return {"ok": True}
 
 
@@ -1138,20 +1212,34 @@ class Words(BaseModel):
 
 @app.post("/api/words")
 def change_word(body: Words, request: Request):
-    """One HR user teaches the app that a word means the same as a requirement, or takes that back."""
+    """A person teaches the app that a word means the same as a requirement, or takes that back. First it works only for this person."""
     word = body.word.strip()
     if len(word) < 2:
         raise HTTPException(400, "Please type a word.")
     with closing(db()) as con, con:
         user = me(request, con)
+        if jobs.alone(con, user):
+            do(con, user, None, {"words": {} if body.forget else {body.label: [word]}, "forget": {body.label: [word]} if body.forget else {}})
+            return {"done": True}
         words = learned(con, user["id"])
-        mine = words.setdefault(body.label, [])
-        if body.forget and word in mine:
-            mine.remove(word)
-        elif not body.forget and word not in rules.words_in_use.get().get(body.label, []):
-            mine.append(word)
-        con.execute("INSERT OR REPLACE INTO settings VALUES (?, ?)", (f"words {user['id']}", json.dumps({k: v for k, v in words.items() if v})))
+        own = [w for w in words.get(body.label, []) if w != word]
+        if not body.forget and word not in rules.words_in_use.get().get(body.label, []) or not body.forget and word in words.get(body.label, []):
+            own.append(word)
+        put(con, f"words {user['id']}", {k: v for k, v in {**words, body.label: own}.items() if v})
     return {"ok": True}
+
+
+class ShareWords(BaseModel):
+    words: dict[str, list[str]] = {}
+    forget: dict[str, list[str]] = {}
+    note: str = ""
+
+
+@app.post("/api/words/ask")
+def share_words(body: ShareWords, request: Request):
+    """Everybody shall have these words, or nobody any more."""
+    with closing(db()) as con, con:
+        return do_or_ask(con, me(request, con), None, {"words": body.words, "forget": body.forget}, body.note)
 
 
 @app.get("/api/words")
@@ -1159,15 +1247,15 @@ def word_guide(request: Request):
     """Every word group, by department: the English and the Chinese words, and the words that people added."""
     with closing(db()) as con:
         user = me(request, con)
-        mine, shared = learned(con, user["id"]), words_of_hr(con)
+        mine, ours = learned(con, user["id"]), learned(con)
     groups = {**rules.WORDS, **rules.NARROW}
 
     def show(name: str) -> dict:
         words = list(dict.fromkeys(w.lstrip("=~") for w in groups.get(name, []) if w.lstrip("=~").lower() != name.lower()))
         chinese = [w for w in words if re.search("[\u4e00-\u9fff]", w)]
-        added = [{"word": w, "mine": w in mine.get(name, [])} for w in dict.fromkeys([*shared.get(name, []), *mine.get(name, [])])]
+        added = [{"word": w, "mine": w in mine.get(name, [])} for w in dict.fromkeys([*ours.get(name, []), *mine.get(name, [])])]
         return {"name": name, "english": [w for w in words if w not in chinese], "chinese": chinese, "added": added}
-    own = sorted({*mine, *shared} - {*groups})
+    own = sorted({*mine, *ours} - {*groups})
     return ([{"name": "Added by people", "groups": [show(n) for n in own]}] if own else []) + [{"name": d, "groups": [show(n) for n in names]} for d, names in DEPARTMENTS.items()]
 
 
@@ -1198,11 +1286,70 @@ class Company(BaseModel):
 
 
 @app.put("/api/company")
-def change_company(body: Company, request: Request):
-    hr_only(request)
+def change_company(body: Company, request: Request, note: str = ""):
     with closing(db()) as con, con:
-        con.execute("INSERT OR REPLACE INTO settings VALUES ('company', ?)", (json.dumps({**company(con), **body.model_dump()}),))
+        return do_or_ask(con, me(request, con), None, {"company": body.model_dump()}, note)
+
+
+# ---------- feedback, and the page of the rules ----------
+
+class Feedback(BaseModel):
+    job: int
+    helps: bool
+    note: str = ""
+    resume: int | None = None
+    change: dict | None = None  # {criteria} or {off}: what the rules must do differently
+    word: dict | None = None  # {label, word}: the resume says a need with this word
+
+
+@app.post("/api/feedback")
+def feedback(body: Feedback, request: Request):
+    """"This helps me", or "this does not help me, change the rule". The person sees the effect at once. Everybody gets it after one yes."""
+    with closing(db()) as con, con:
+        user = me(request, con)
+        job = jobs.get_open(con, body.job, user["id"])
+        row = con.execute("SELECT sha FROM resumes WHERE id = ?", (body.resume,)).fetchone()
+        con.execute("INSERT INTO feedback(user, job, sha, helps, note, at) VALUES (?,?,?,?,?,?)", (user["id"], body.job, row and row["sha"], body.helps, body.note.strip()[:500], jobs.now()))
+        if body.word and (word := str(body.word.get("word", "")).strip()):
+            label = str(body.word.get("label", ""))
+            own = learned(con, user["id"])
+            put(con, f"words {user['id']}", {**own, label: [*own.get(label, []), word]})
+            return do_or_ask(con, user, None, {"words": {label: [word]}, "forget": {}}, body.note)
+        if body.change:
+            change = {k: v for k, v in JobChange(**{k: v for k, v in body.change.items() if k in jobs.RULES}).fields().items()}
+            if user["role"] != "viewer" and not jobs.alone(con, user, body.job):
+                jobs.try_rules(con, user["id"], body.job, {**job, **change})
+            return do_or_ask(con, user, body.job, change, body.note)
     return {"ok": True}
+
+
+class Keep(BaseModel):
+    job: int
+    what: str
+    people: int
+
+
+@app.post("/api/keep")
+def keep_rule(body: Keep, request: Request):
+    """"Keep the rule": for this person, the proposal comes back only when more people prove it."""
+    with closing(db()) as con, con:
+        con.execute("INSERT OR REPLACE INTO kept VALUES (?,?,?,?)", (request.state.user["id"], body.job, body.what, body.people))
+    return {"ok": True}
+
+
+@app.get("/api/admin")
+def admin_page(request: Request):
+    """Everybody can read the rules, the requests, and what the app learned."""
+    with closing(db()) as con:
+        user = me(request, con)
+        every = [jobs.get(con, row["id"]) for row in con.execute("SELECT id FROM jobs WHERE filled IS NULL ORDER BY id DESC").fetchall()]
+        for job in every:
+            use_words(con)
+            job["needs"] = [{"group": c["group"], "label": rules.understand(c["text"])["label"]} for c in job["criteria"]]
+        said = [dict(row) for row in con.execute("SELECT f.helps, f.note, f.at, u.name, j.title FROM feedback f JOIN users u ON u.id = f.user JOIN jobs j ON j.id = f.job ORDER BY f.id DESC LIMIT 40")]
+        proposals = [{**n, "job": job["id"], "title": job["title"]} for job in every for n in noticed(con, job["id"], user)]
+        return {"requests": jobs.requests(con, user, shared(con)), "jobs": [{k: job[k] for k in ("id", "title", "department", "place", "needs", "off", "trainable")} for job in every], "feedback": said, "agreement": learn.agreement(con),
+                "noticed": proposals, "words": learned(con), "mine": learned(con, user["id"]), "groups": len({**rules.WORDS, **rules.NARROW})}
 
 
 class Message(BaseModel):
@@ -1216,38 +1363,44 @@ def message(job_id: int, body: Message, request: Request):
     with closing(db()) as con, con:
         job = jobs.get(con, job_id, user["id"])
         if user["role"] == "viewer":
-            people = shortlist(con, job)
+            people = people_for(con, job, user, False)
             resumes = {p["id"]: Resume(p["text"], p["file"]) for p in people}
         else:
             people, resumes = results(con, job, user["id"])
         out = ask.answer(body.text, job, people, resumes)
         if changed := out.pop("job", None):
             if user["role"] == "viewer":
-                return {"reply": "HR changes the rules of a job."}
+                return {"reply": "Ask for this change with “This does not help”, or on the page Admin."}
             jobs.get_open(con, job_id)
-            jobs.try_rules(con, user["id"], job_id, changed)
+            if user["role"] in login.HR and jobs.unused(con, job_id):
+                do(con, user, job_id, {k: changed[k] for k in jobs.RULES})
+            else:
+                jobs.try_rules(con, user["id"], job_id, changed)
             out["changed"] = True
         return out
 
 
 @app.get("/api/jobs/{job_id}/excel")
-def excel(job_id: int, request: Request):
+def excel(job_id: int, request: Request, which: str = ""):
     with closing(db()) as con:
         user = me(request, con)
-        job = jobs.get(con, job_id, user["id"])
-        people = people_for(con, job, user)
+        on_list = which == "shortlist"
+        job = jobs.get(con, job_id, None if on_list or user["role"] == "viewer" else user["id"])
+        people = people_for(con, job, user, on_list)
     labels = [(c["key"], c["label"]) for c in next((p["checks"] for p in people if p["checks"]), [])]
-    rows = [["No.", "Name", "Result", "Points (of 100)", "Points for must-haves", "Points for nice to have", "Points for background", "Company rules met", "Must-haves met", "Strong point", "Open point", "Suggestion", "Your decision", "Why",
+    rows = [["No.", "Name", "Result", "Points (of 100)", "Points for must-haves", "Points for nice to have", "Points for background", "Company rules met", "Must-haves met", "Strong point", "Open point", "Suggestion", "Decision", "Technical check", "CEO", "Why",
              *[l for _, l in labels], "Questions to ask", "Notes", "File", "Received"]]
     words = {"yes": "Yes", "partly": "Check", "missing": "Not stated", "no": "No"}
-    decided = {"shortlist": "Sent to HR" if user["role"] == "employee" else "Shortlist", "ask": "Ask first", "no": "Not now", None: ""}
+    decided = {"shortlist": "Shortlist", "ask": "Ask first", "no": "Not now", None: ""}
+    opinions = {"good": "Technically good", "unsure": "Not sure", "no": "Not strong enough", "skip": "Not needed", "meet": "Wants to meet", "pass": "Not this one"}
+    said = lambda p, step: ". ".join(x for x in (opinions[p["opinions"][step]["value"]], p["opinions"][step]["note"]) if x) if step in p["opinions"] else ""
     for p in people:
         found, part = {c["key"]: c for c in p["checks"]}, {b["label"]: b["points"] for b in p["breakdown"]}
         rows.append([p["rank"], p["name"], TIERS[p["tier"]] + (" (can learn)" if p["trainable"] else ""), p["score"], *[part.get(k) for k in ("Must-haves", "Nice-to-haves", "Work background")],
-                     f"{p['firm']} of {p['firms']}", f"{p['met']} of {p['musts']}", p["top"], p["gap"], p["action"], decided[p["decision"]], p["verdict"],
+                     f"{p['firm']} of {p['firms']}", f"{p['met']} of {p['musts']}", p["top"], p["gap"], p["action"], decided[p["decision"]], said(p, "check"), said(p, "ceo"), p["verdict"],
                      *[f"{words[found[k]['status']]}. {found[k]['why']}" if k in found else "" for k, _ in labels],
                      "\n".join(p["asks"]) if p["tier"] not in ("no", "unread") else "", "\n".join(p["flags"]), p["file"], p["received"].replace("T", " ")])
-    return workbook(f"results-{job_id}.xlsx", rows, [5, 22, 12, 9, 9, 9, 9, 10, 10, 34, 34, 14, 12] + [34] * (len(rows[0]) - 13), range(15, 15 + len(labels)))
+    return workbook(f"results-{job_id}.xlsx", rows, [5, 22, 12, 9, 9, 9, 9, 10, 10, 34, 34, 14, 12, 20, 20] + [34] * (len(rows[0]) - 15), range(17, 17 + len(labels)))
 
 
 def workbook(name: str, rows: list[list], widths: list[int], coloured=()) -> Response:

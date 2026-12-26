@@ -1,4 +1,5 @@
-// The desk: home (the pile), one person at a time, and the boxes. people.js: all people of a job, and Gemini. profiles.js: who sits here. guide.js: words and help.
+// The desk: home (the pile), one person at a time, and the boxes. people.js: all people of a job, and the shared shortlist.
+// profiles.js: who sits here. admin.js: rules, requests, words and what the app learned. guide.js: help.
 const $ = id => document.getElementById(id)
 // All text goes in as text, never as HTML, because resumes come from strangers.
 function h(tag, props = {}, ...kids) {
@@ -10,12 +11,16 @@ function h(tag, props = {}, ...kids) {
 }
 const SAID = {good: "Good fit", maybe: "Maybe", few: "Few matches", no: "Not a fit", unread: "Could not read"}, TINT = {good: "yes", maybe: "ask", few: "few", no: "no", unread: "few"}
 const SIGN = {yes: "✓", partly: "?", missing: "?", no: "✕"}, WORD = {yes: "Yes", partly: "Check", missing: "Not stated", no: "No"}, PEN = {yes: "yes", partly: "ask", missing: "ask", no: "no"}
-const CHOICE = {no: "Not now", ask: "Ask first", shortlist: "Shortlist"}, choice = k => k === "shortlist" && S.me.role === "employee" ? "Send to HR" : CHOICE[k], HUE = {no: "no", ask: "ask", shortlist: "yes"}, LEAVE = {no: "-110%,6%) rotate(-9deg", ask: "0,105%) rotate(2deg", shortlist: "110%,-14%) rotate(10deg"}
-const ROLE = {admin: "HR, and adds people", hr: "HR", employee: "Employee: sorts resumes, sends people to HR", viewer: "Management: sees the people to meet"}
+const CHOICE = {no: "Not now", ask: "Ask first", shortlist: "Shortlist"}, choice = k => CHOICE[k], HUE = {no: "no", ask: "ask", shortlist: "yes"}, LEAVE = {no: "-110%,6%) rotate(-9deg", ask: "0,105%) rotate(2deg", shortlist: "110%,-14%) rotate(10deg"}
+const ROLE = {admin: "HR, and adds people", hr: "HR", employee: "Employee: checks the technical details", viewer: "Management: says who to meet"}
+// The steps of a person on the shortlist. The app says whose turn it is.
+const CHECK = {good: "Technically good", unsure: "Not sure", no: "Not strong enough", skip: "No check needed"}, MEET = {meet: "I want to meet", pass: "Not this one"}
+const WAITS = {check: "In the technical check", ceo: "Waits for the CEO", invite: "HR invites", invited: "Is invited", stopped: "Stopped"}, MOOD = {good: "yes", unsure: "ask", no: "no", skip: "few", meet: "yes", pass: "no", invited: "yes", out: "no"}
+const myTurn = () => ({viewer: "ceo", employee: "check"})[S.me.role] || "invite", waitsForMe = p => onList ? p.turn === myTurn() : looks ? !p.turn && /good|maybe/.test(p.tier) : !p.decision
 const isHR = () => /admin|hr/.test(S.me.role)
 const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`
 const calm = () => matchMedia("(prefers-reduced-motion:reduce)").matches
-let S = null, job = null, people = [], page = null, view = "home", open = null, only = null, versus = null, answer = "", looks = false, next = null, unfold = null, details = false, reading = null
+let S = null, job = null, people = [], page = null, view = "home", open = null, only = null, versus = null, answer = "", looks = false, next = null, unfold = null, details = false, reading = null, onList = false, full = null
 
 async function api(path, method = "GET", body) {
   const opt = {method}
@@ -29,25 +34,26 @@ async function api(path, method = "GET", body) {
   return data
 }
 let toastTimer
-function tell(text, label, act, stay) {
+function tell(text, label, act, stay, more) {
   clearTimeout(toastTimer)
   $("toast").hidden = true
-  $("toast").replaceChildren(h("span", {}, text), h("button.link", {onclick: () => { $("toast").hidden = true; act?.() }}, label || "Close"))
+  $("toast").replaceChildren(h("span", {}, text), ...(more ? [h("button.link", {onclick: () => { $("toast").hidden = true; more[1]() }}, more[0])] : []), h("button.link", {onclick: () => { $("toast").hidden = true; act?.() }}, label || "Close"))
   $("toast").hidden = false
   if (!stay) toastTimer = setTimeout(() => $("toast").hidden = true, 9000)
 }
 const guard = fn => async (...a) => { try { return await fn(...a) } catch (e) { $("box").open ? fail(e) : tell(e.message) } }
 
 // ---------- where am I ----------
-// #home, #job-3 (one person at a time), #job-3-all (all people), #job-3-seen (what the CEO sees), #words, #guide, #who. The Back button of the browser works.
-async function go(id, all) {
-  const to = id ? `#job-${id}${all ? "-all" : ""}` : "#home"
+// #home, #job-3 (one person at a time), #job-3-all (all people), #job-3-list (the shared shortlist), #job-3-next (the shortlist, one person at a time), #admin, #admin-words, #guide, #who.
+// The Back button of the browser works.
+async function go(id, where = "") {
+  const to = id ? `#job-${id}${where}` : "#home"
   if (location.hash === to) return refresh()
   history.pushState(null, "", to)
   await arrive()
 }
 async function arrive() {
-  open = unfold = hints = null; details = false; opened.clear(); plain()
+  open = unfold = hints = full = null; details = false; opened.clear(); plain()
   if (!reading) $("toast").hidden = true
   await refresh()
   scrollTo(0, 0)
@@ -56,24 +62,30 @@ async function arrive() {
 async function refresh(still) {
   const where = location.hash
   if (where === "#who") return chooseProfile(await api("me"))
-  const state = await api("state"), at = where.match(/^#job-(\d+)(-all|-seen)?$/), found = at && state.jobs.find(j => j.id === +at[1]), seen = at?.[2] === "-seen" && /admin|hr/.test(state.me.role), other = where.match(/^#(words|guide)$/)?.[1]
-  const d = found ? await api(`jobs/${found.id}${seen ? "?view=management" : ""}`) : other === "words" ? await api("words") : null
+  const state = await api("state"), at = where.match(/^#job-(\d+)(-all|-list|-next)?$/), found = at && state.jobs.find(j => j.id === +at[1]), short = /list|next/.test(at?.[2] || ""), other = where.match(/^#(admin|guide)(?:-(\w+))?$/)
+  const d = found ? await api(`jobs/${found.id}${short ? "?which=shortlist" : ""}`) : other?.[1] === "admin" ? await adminData(other[2]) : null
   if (still && !still()) return
-  S = state; page = d; next = null
-  looks = S.me.role === "viewer" || seen  // HR can look at the page of management
+  S = state; page = d; next = null; onList = !!found && short; looks = S.me.role === "viewer"
   known = toRead(S)
   document.title = known ? `(${known}) Resume desk` : "Resume desk"
   const mail = where.match(/^#outlook-?(.*)$/)  // back from the sign-in page of Microsoft
   if (mail) { history.replaceState(null, "", "#home"); setTimeout(guard(async () => { await mailbox(); if (mail[1]) fail(new Error(decodeURIComponent(mail[1]))) })) }
   if (found) {
-    job = d.job; people = d.people; view = at[2] || (job.filled && !looks) ? "all" : "one"
-    if (!people.some(p => p.id === open)) open = (looks ? people.find(p => !p.answer) || people[0] : people.find(p => !p.decision))?.id ?? null
+    job = d.job; people = d.people; view = /all|list/.test(at[2] || "") || job.filled ? "all" : "one"
+    if (!people.some(p => p.id === open)) open = people.find(waitsForMe)?.id ?? null
   } else {
-    job = null; people = []; view = other || "home"
-    const start = view === "home" && S.jobs.filter(j => !j.filled && j.waiting).sort((a, b) => b.today - a.today || b.waiting - a.waiting)[0]
-    if (start) { const first = await api("jobs/" + start.id); next = {job: start, person: first.people.find(p => looks ? !p.answer : !p.decision)} }
+    job = null; people = []; view = other?.[1] || "home"
+    if (view === "home") await whatIsNext()
   }
   await swap(draw)
+}
+// The first thing to do: for an employee and for the CEO the shortlist, for HR the new resumes.
+async function whatIsNext() {
+  const now = S.jobs.filter(j => !j.filled), step = myTurn(), most = key => now.filter(j => j[key]).sort((a, b) => b.today - a.today || b[key] - a[key])[0]
+  const listed = step !== "invite" && most(step), start = listed || most("waiting")
+  if (!start) return
+  const d = await api(`jobs/${start.id}${listed ? "?which=shortlist" : ""}`)
+  next = {job: start, where: listed ? "-next" : "", person: d.people.find(p => listed ? p.turn === step : !p.decision)}
 }
 // The same paper glides from one view to the next, when the browser can do this.
 async function swap(fn) {
@@ -86,21 +98,21 @@ const glide = p => people.length > 60 && view === "all" ? "" : `view-transition-
 
 function draw() {
   $("pen").hidden = true
-  document.body.classList.toggle("can-mark", view === "one" && !looks && !job?.filled)
+  document.body.classList.toggle("can-mark", view === "one" && !looks && !job?.filled && isFull())
   $("top").replaceChildren(...bar().flat(Infinity).filter(Boolean))
-  $("desk").replaceChildren(...{home, one, all, words, guide: howItWorks}[view]().flat(Infinity).filter(Boolean))
+  $("desk").replaceChildren(...{home, one, all, admin, guide: howItWorks}[view]().flat(Infinity).filter(Boolean))
 }
 function bar() {
   const who = S.me.profile ? seats() : h("button.btn.quiet.small" + (job ? ".wide" : ""), {onclick: myAccount}, S.me.name), home = h("button.home", {onclick: guard(() => go())}, "Resume desk"), quiet = (text, act) => h("button.btn.quiet.small", {onclick: guard(act)}, text)
-  if (!job) return [home, h("span.gap"), S.me.role !== "viewer" && h("a.link", {href: "#words", "aria-current": String(view === "words")}, "Words"), h("a.link", {href: "#guide", "aria-current": String(view === "guide")}, "How it works"), S.me.profile && !!S.me.mail && S.outlook?.ready && quiet("Outlook", mailbox), who]
-  return [home, h("h1", {}, job.title), view === "one" && people.length > 1 ? strip() : "", h("span.gap"),
-    S.me.role !== "viewer" && looks ? quiet("Back to my page", () => go(job.id, true)) : people.length > 0 && !job.filled && quiet(view === "all" ? "One by one" : looks ? "Side by side" : "All people", () => go(job.id, view === "one")),
-    !looks && !job.filled && h("button.btn.small", {onclick: () => $("files").click()}, "Add resumes"), who]
+  const mine = S.requests.filter(q => q.may).length, layout = view === "all" ? ["One by one", onList ? "-next" : ""] : [onList ? "The whole list" : "All people", onList ? "-list" : "-all"]
+  if (!job) return [home, h("span.gap"), h("a.link", {href: "#admin", "aria-current": String(view === "admin")}, "Admin", mine > 0 && h("b.count", {"aria-label": `${mine} for you`}, mine)), h("a.link", {href: "#guide", "aria-current": String(view === "guide")}, "How it works"), S.me.profile && !!S.me.mail && S.outlook?.ready && quiet("Outlook", mailbox), who]
+  return [home, h("h1", {}, job.title), view === "one" && people.length > 1 ? strip() : "", h("span.gap"), people.length > 0 && !job.filled && quiet(layout[0], () => go(job.id, layout[1])),
+    !looks && !onList && !job.filled && h("button.btn.small", {onclick: () => $("files").click()}, "Add resumes"), who]
 }
+const mood = p => ({yes: "shortlist", ask: "ask", no: "no"})[onList ? MOOD[p.opinions[{ceo: "ceo", check: "check", invite: "hr"}[myTurn()]]?.value] : HUE[p.decision]]
 const strip = () => h("div.strip", {role: "group", "aria-label": "People in this pile"}, people.map(p =>
-  h("button" + (looks ? p.answer ? p.answer.value === "meet" ? ".d-shortlist" : ".d-no" : "" : p.decision ? ".d-" + p.decision : ""), {title: p.name, "aria-label": `${p.name}${p.decision ? ", " + choice(p.decision) : ""}`, "aria-current": String(p.id === open), onclick: () => show(p.id)}, h("i"))))
+  h("button" + (mood(p) ? ".d-" + mood(p) : ""), {title: p.name, "aria-label": p.name + (onList ? `, ${WAITS[p.turn]}` : p.decision ? ", " + choice(p.decision) : ""), "aria-current": String(p.id === open), onclick: () => show(p.id)}, h("i"))))
 const show = async id => { open = id; unfold = null; details = false; await swap(draw); scrollTo(0, 0) }
-const seenBy = guard(async () => { history.pushState(null, "", `#job-${job.id}-seen`); await arrive() })
 
 // ---------- home ----------
 // A closed highlighter at rest, after its last stroke: nothing is left to read.
@@ -127,30 +139,35 @@ function jobCard(j) {
   const inside = [h("h3", {}, j.title), (j.department || j.place) && h("p.facts", {}, [j.department, j.place].filter(Boolean).join(" · ")),
     h("div.chairs", {"aria-hidden": "true"}, j.positions <= 14 && Array.from({length: j.positions}, (_, i) => chair(i < j.hired))),
     h("p", {}, j.filled ? j.reason ? `Closed: ${S.reasons[j.reason]}` : `${plural(j.hired, "position")} filled` : left ? `${left} of ${plural(j.positions, "position")} open` : `All ${j.positions} filled`),
-    !j.filled && (looks ? [note("yes", j.waiting, "person to meet", "people to meet"), j.answered > 0 && h("span.wait.pen.c-ask", {}, `You answered about ${j.answered}`)]
-      : [note("ask", j.waiting, "resume to read", "resumes to read"), note("yes", j.asking, "person to call", "people to call"), j.meet > 0 && h("span.wait.pen.c-yes", {}, `The CEO says yes to ${j.meet}`), j.changes.length > 0 && h("span.wait.pen.c-ask", {}, "You try other rules")]),
-    h("small", {}, j.filled ? `Since ${j.filled}, after ${days(j.days)}` : [`Open ${j.days ? "for " + days(j.days) : "since today"}`, S.me.role === "employee" ? j.count ? `${plural(j.count, "resume")} on your desk` : "" : plural(j.received, "resume"), isHR() && `${j.listed} on the shortlist`].filter(Boolean).join(" · "))]
-  return looks && (j.filled || !j.listed) ? h("div.job" + (j.filled ? ".old" : ""), {}, inside) : h("button.job" + (j.filled ? ".old" : ""), {onclick: guard(() => go(j.id, !looks || !j.waiting))}, inside)
+    !j.filled && (looks ? [note("yes", j.ceo, "person to meet", "people to meet"), j.meet > 0 && h("span.wait.pen.c-few", {}, `You want to meet ${j.meet}`)]
+      : isHR() ? [note("ask", j.waiting, "resume to read", "resumes to read"), note("ask", j.asking, "person to call", "people to call"), note("yes", j.invite, "person to invite", "people to invite")]
+        : [note("yes", j.check, "person to check", "people to check"), note("ask", j.waiting, "own resume to read", "own resumes to read")]),
+    !j.filled && j.changes.length > 0 && h("span.wait.pen.c-few", {}, "You try other rules"),
+    h("small", {}, j.filled ? `Since ${j.filled}, after ${days(j.days)}` : [`Open ${j.days ? "for " + days(j.days) : "since today"}`, plural(j.received, "resume"), j.listed && `${j.listed} on the shortlist`, !/employee/.test(S.me.role) && j.check && `${j.check} in the technical check`].filter(Boolean).join(" · "))]
+  return looks && j.filled ? h("div.job.old", {}, inside) : h("button.job" + (j.filled ? ".old" : ""), {onclick: guard(() => go(j.id, !j.filled && (j[myTurn()] && !j.waiting || looks && j.listed) ? "-list" : "-all"))}, inside)
 }
 function home() {
-  const now = S.jobs.filter(j => !j.filled), old = S.jobs.filter(j => j.filled), free = now.reduce((n, j) => n + j.positions - j.hired, 0), mine = S.me.role === "employee"
-  const waiting = now.reduce((n, j) => n + j.waiting, 0), hour = new Date().getHours(), hello = `Good ${hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening"}, ${S.me.name.split(" ")[0]}.`
-  const start = next && guard(() => go(next.job.id)), calls = now.reduce((n, j) => n + (j.asking || 0), 0), add = mine ? "Ask for a job" : "New job"
-  const [big, small] = waiting ? looks ? [plural(waiting, "person", "people") + " to meet.", `HR chose ${waiting === 1 ? "this person" : "these people"} for you. Look at the proof, then say yes or no.`]
-      : [`${plural(waiting, "resume is", "resumes are")} waiting.`, "I put the best ones first and marked the proof. You decide."]
-    : !S.jobs.length ? [looks ? "Nothing here yet." : "Who do you want to hire?", looks ? "HR sends people here. Come back later." : "Describe the job in one line. Then drop the resumes on the desk."]
-    : [looks ? "Nobody to meet now." : "Your desk is clear.", looks ? `${plural(free, "position is", "positions are")} open. HR sends people here.` : calls ? `${plural(calls, "person waits", "people wait")} for your call. Open the job below.` : S.outlook?.say === "good" ? "New resumes from Outlook show here by themselves." : "Open a job and drop the resumes there."]
-  const pile = Math.min(waiting, 7), lean = [[9, 7, 3], [-8, 10, -4], [12, 14, 5.5], [-11, 4, -6.5], [5, 18, 2], [-4, 20, -2.5]]
+  const now = S.jobs.filter(j => !j.filled), old = S.jobs.filter(j => j.filled), sum = key => now.reduce((n, j) => n + (j[key] || 0), 0), free = sum("positions") - sum("hired"), mine = S.me.role === "employee"
+  const waiting = sum("waiting"), turn = isHR() ? 0 : sum(myTurn()), calls = sum("asking"), hour = new Date().getHours(), hello = `Good ${hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening"}, ${S.me.name.split(" ")[0]}.`
+  const start = next && guard(() => go(next.job.id, next.where)), add = isHR() ? "New job" : "Ask for a job"
+  const [big, small] = !S.jobs.length ? [isHR() ? "Who do you want to hire?" : "Nothing here yet.", isHR() ? "Describe the job in one line. Then drop the resumes on the desk." : "HR makes the jobs. You can ask for one."]
+    : turn && looks ? [plural(turn, "person", "people") + " to meet.", "They are on the shortlist, and the technical check is done. Read the short text, then say yes or no."]
+    : turn ? [plural(turn, "person", "people") + " to check.", "They fit on paper. Look at the technical details: is the proof real? Then say what you think."]
+    : waiting ? [`${plural(waiting, "resume is", "resumes are")} waiting.`, "I put the best ones first and marked the proof. You decide."]
+    : [looks ? "Nobody to meet now." : "Your desk is clear.", looks ? `${plural(free, "position is", "positions are")} open. ${sum("check") ? `${plural(sum("check"), "person is", "people are")} in the technical check.` : "Open a job to look at all people."}` : calls ? `${plural(calls, "person waits", "people wait")} for your call. Open the job below.` : S.outlook?.say === "good" ? "New resumes from Outlook show here by themselves." : "Open a job and drop the resumes there."]
+  const pile = Math.min(turn || waiting, 7), lean = [[9, 7, 3], [-8, 10, -4], [12, 14, 5.5], [-11, 4, -6.5], [5, 18, 2], [-4, 20, -2.5]]
   return [h("section.hero", {}, h("div", {}, h("h1", {}, big), h("p", {}, `${hello} ${small}`), mailLine(), h("div.row", {},
-      next ? h("button.btn.big", {onclick: start}, looks ? waiting === 1 ? "Look at this person" : "Meet them" : `Start with ${next.job.title}`) : !looks && h("button.btn.big", {onclick: newJob}, S.jobs.length ? add : mine ? add : "Add your first job"),
+      next ? h("button.btn.big", {onclick: start}, `Start with ${next.job.title}`) : h("button.btn.big", {onclick: newJob}, S.jobs.length || !isHR() ? add : "Add your first job"),
       !looks && S.outlook?.ready && !S.outlook.on && S.jobs.length > 0 && h("button.btn.big.quiet", {onclick: guard(mailbox)}, "Connect Outlook"))),
     next?.person ? h("button.pile", {onclick: start, "aria-label": `Start with ${next.person.name}`}, lean.slice(0, pile - 1).reverse().map(([x, y, r]) => h("span.under", {style: `--x:${x}px;--y:${y}px;--r:${r}deg`})), h("div.sheet", {style: glide(next.person)}, paper(next.person))) : rest()),
-  S.jobs.length || !looks || S.requests.length ? h("section.jobs", {}, h("div", {}, requestList(), S.loose?.length > 0 && sorting(now),
+  h("section.jobs", {}, h("div", {}, requestList(), inviteList(now), S.loose?.length > 0 && sorting(now),
     h("div.titleline", {}, h("h2", {}, now.length ? mine ? "The open jobs" : `${plural(free, "chair")} to fill` : "Jobs"), now.length > 0 && !mine && h("a.link", {href: "/api/positions/excel", "data-name": "open-positions.xlsx"}, "Excel file of all positions")),
-    h("div.grid", {}, now.map(jobCard), !looks && h("button.job.new", {onclick: newJob}, h("h3", {}, add), h("span", {}, mine ? "HR or the CEO says yes. Then the job is here for everybody." : "One line is enough."))),
-    S.week?.reviewed > 0 && h("p.foot-note", {}, `In the last 7 days you read ${plural(S.week.reviewed, "resume")}. ` + (S.week.differed ? `${S.week.differed === 1 ? "One time" : S.week.differed + " times"} you chose differently from me. If I missed something, mark the words in the resume and I will learn them.` : "Your choices and my results agreed each time.")),
-    old.length > 0 && h("details.archive", {}, h("summary", {}, `Archive, ${plural(old.length, "job")}`), h("div.grid", {}, old.map(jobCard))))) : ""]
+    h("div.grid", {}, now.map(jobCard), h("button.job.new", {onclick: newJob}, h("h3", {}, add), h("span", {}, isHR() ? "One line is enough." : "HR says yes. Then the job is here for everybody."))),
+    S.week?.reviewed > 0 && h("p.foot-note", {}, `In the last 7 days you read ${plural(S.week.reviewed, "resume")}. ` + (S.week.differed ? `${S.week.differed === 1 ? "One time" : S.week.differed + " times"} you chose differently from me. Tell me why, and I propose a better rule.` : "Your choices and my results agreed each time.")),
+    old.length > 0 && h("details.archive", {}, h("summary", {}, `Archive, ${plural(old.length, "job")}`), h("div.grid", {}, old.map(jobCard)))))]
 }
+// The last step of HR: the CEO wants to meet these people.
+const inviteList = now => isHR() && now.some(j => j.invite) && h("section.asks.go", {}, h("h2", {}, "The CEO wants to meet them"), now.filter(j => j.invite).map(j => h("div.ask", {}, h("div", {}, h("h3", {}, `${plural(j.invite, "person", "people")} for ${j.title}`)), h("div.acts", {}, h("button.btn", {onclick: guard(() => go(j.id, "-next"))}, "Invite")))))
 
 // Does Outlook work? One honest line, always in the same place.
 function mailLine() {
@@ -174,7 +191,7 @@ const mailLink = f => /^https:\/\//.test(f.link || "") && h("a.link", {href: f.l
 // The resume with a highlighter stroke on each line that proves something.
 function paper(p) {
   if (!p.text) return [h("div.nm", {}, p.name), h("div", {}, p.verdict)]
-  const heads = new Set(p.heads), proof = p.checks.map(c => c.gemini?.quote ? {...c, ...c.gemini} : c).filter(c => c.start !== null), rows = []
+  const heads = new Set(p.heads), proof = p.checks.map(c => c.found?.quote ? {...c, ...c.found} : c).filter(c => c.start !== null), rows = []
   let at = 0, stroke = 0, named = false
   for (const line of p.text.split("\n")) {
     const start = at, end = at + line.length, hits = line.trim() ? proof.filter(c => c.start <= start && c.end >= end) : []
@@ -187,36 +204,40 @@ function paper(p) {
   return rows
 }
 function need(p, c) {
-  const on = unfold === c.id, answerIt = v => guard(async () => { await api(`resumes/${p.id}/confirm`, "POST", {key: c.key, value: v}); await refresh() })
+  const on = unfold === c.id, answerIt = v => guard(async () => { await api(`resumes/${p.id}/confirm`, "POST", {key: c.key, value: v, shortlist: onList}); await refresh() })
   return h("li.need.c-" + PEN[c.status] + (on ? ".open" : ""), {}, h("button", {"aria-expanded": String(on), onclick: () => { unfold = on ? null : c.id; draw(); if (!on) point(c.id) }},
       h("span.m", {title: WORD[c.status]}, SIGN[c.status]), h("span", {}, c.label), c.group === "nice" && h("small", {}, "nice to have")),
     on && h("div.more", {}, c.why, !looks && !job.filled && (c.confirmed !== null ? h("div.acts", {}, h("button.link", {onclick: answerIt(null)}, "Undo my answer"))
-      : h("div.acts", {}, c.status === "yes" || c.status === "no" ? "Is this wrong?" : "Do you know?", c.status !== "yes" && h("button.btn.pale.small", {onclick: answerIt(true)}, "Yes, it is met"), c.status !== "no" && h("button.btn.pale.small", {onclick: answerIt(false)}, c.status === "yes" ? "It is not met" : "No")))), geminiSays(p, c))
+      : h("div.acts", {}, c.status === "yes" || c.status === "no" ? "Is this wrong?" : "Do you know?", c.status !== "yes" && h("button.btn.pale.small", {onclick: answerIt(true)}, "Yes, it is met"), c.status !== "no" && h("button.btn.pale.small", {onclick: answerIt(false)}, c.status === "yes" ? "It is not met" : "No")))), aiSays(p, c))
 }
 function point(id) {
   const all = [...document.querySelectorAll(".sheet mark")], m = all.filter(m => m.dataset.ids.split(" ").includes(id))
   all.forEach(x => x.classList.toggle("on", m.includes(x)))
   if (innerWidth > 1020) m[0]?.scrollIntoView({block: "center", behavior: calm() ? "auto" : "smooth"})
 }
-const seeButton = kind => isHR() && !looks && !job.filled && S.jobs.find(j => j.id === job.id)?.listed > 0 && h("button." + kind, {onclick: seenBy}, "What the CEO sees")
+// HR and the CEO see the short text first. The technical colleagues see the whole resume.
+const isFull = () => full ?? S.me.role === "employee"
+const swapView = guard(async () => { full = !isFull(); unfold = null; await swap(draw); scrollTo(0, 0) })
 function one() {
-  if (!people.length) return [h("section.done", {}, h("h1", {}, looks ? "Nobody here yet." : reading?.job === job.id ? "Reading…" : "An empty desk."), h("p", {}, looks ? "HR did not send anybody for this job yet." : reading?.job === job.id ? "I read your files now. The people show here in a moment." : "Drop the resumes for this job here. PDF and Word files are fine."),
-    h("div.row", {}, !looks && h("button.btn.big", {onclick: () => $("files").click()}, "Add resumes"), !looks && h("button.btn.big.quiet", {onclick: guard(() => go(job.id, true))}, "What do we look for?"), seeButton("btn.big.quiet")))]
+  if (!people.length) return [h("section.done", {}, h("h1", {}, onList ? "Nobody is on the shortlist." : looks ? "Nobody here yet." : reading?.job === job.id ? "Reading…" : "An empty desk."), h("p", {}, onList ? "Look at all people, and put the good ones on the shortlist." : looks ? "HR has no resumes for this job yet." : reading?.job === job.id ? "I read your files now. The people show here in a moment." : "Drop the resumes for this job here. PDF and Word files are fine."),
+    h("div.row", {}, !looks && !onList && h("button.btn.big", {onclick: () => $("files").click()}, "Add resumes"), h("button.btn.big" + (looks || onList ? "" : ".quiet"), {onclick: guard(() => go(job.id, "-all"))}, onList ? "Look at all people" : "What do we look for?")))]
   const p = people.find(p => p.id === open)
   if (!p) return [finished()]
+  const head = [h("p.said", {}, h("span.pen.c-" + TINT[p.tier], {}, SAID[p.tier]), p.trainable && [" ", h("span.pen.c-ask", {title: p.trainable}, "Can learn")], onList && ` chosen by ${p.by}`), h("h1", {id: "name", tabIndex: -1}, p.name), p.line && h("p.line", {}, p.line)]
+  const strong = p.strong.length > 0 && h("div.strong", {}, h("h3", {}, "Strong points"), h("ul", {}, p.strong.slice(0, 3).map(t => h("li", {}, t))))
+  if (!isFull() && p.text) return [h("section.brief", {}, h("article.sheet.short", {id: "sheet", tabIndex: 0, "aria-label": `Short text about ${p.name}`, style: glide(p)}, head, h("p.verdict", {}, p.verdict),
+      h("ul.ticks", {}, p.checks.filter(c => c.group !== "company" || c.status === "no").map(c => h("li.c-" + PEN[c.status], {title: c.why}, h("span.m", {}, SIGN[c.status]), c.label))),
+      h("div.twin", {}, strong, p.gaps.length > 0 && h("div.strong.open", {}, h("h3", {}, "Open points"), h("ul", {}, p.gaps.slice(0, 3).map(t => h("li", {}, t))))), said(p),
+      h("div.acts", {}, h("button.btn.pale", {onclick: swapView}, "Read the whole resume"), h("button.link", {onclick: jobText}, "Job description"))), choices(p))]
   const broken = c => c.group === "company" && !looks && (c.status === "no" || c.confirmed !== null)  // the reason stands with the other lines
-  const own = p.checks.filter(c => c.group !== "company" || broken(c)), firm = p.checks.filter(c => c.group === "company" && !broken(c)), at = people.indexOf(p)
-  const left = people.filter(q => !q.decision && q !== p).length, said = sentence(p)
+  const own = p.checks.filter(c => c.group !== "company" || broken(c)), firm = p.checks.filter(c => c.group === "company" && !broken(c)), last = onList ? people.at(-1) === p : !people.some(q => !q.decision && q !== p)
   return [h("section.review", {},
-    h("div.stack" + ((looks ? at === people.length - 1 : !left) ? ".last" : ""), {}, h("article.sheet", {id: "sheet", tabIndex: 0, "aria-label": `Resume of ${p.name}`, style: glide(p)}, paper(p))),
-    h("div.note", {},
-      h("div", {}, h("p.said", {}, h("span.pen.c-" + TINT[p.tier], {}, SAID[p.tier]), p.trainable && [" ", h("span.pen.c-ask", {title: p.trainable}, "Can learn")], looks && p.sender && ` sent by ${p.sender}`),
-        h("h1", {id: "name", tabIndex: -1}, p.name), p.line && h("p.line", {}, p.line), said && h("p.told", {}, said)),
-      h("p.verdict", {}, p.verdict),
-      !p.text && h("div.row", {}, h("a.btn", {href: `/api/resumes/${p.id}/file`, target: "_blank", rel: "noopener", "data-name": p.file, style: "text-decoration:none"}, "Open the file"), geminiButton([p], "btn.quiet")),
-      p.strong.length > 0 && h("div.strong", {}, h("h3", {}, "Strong points"), h("ul", {}, p.strong.slice(0, 3).map(t => h("li", {}, t)))),
+    h("div.stack" + (last ? ".last" : ""), {}, h("article.sheet", {id: "sheet", tabIndex: 0, "aria-label": `Resume of ${p.name}`, style: glide(p)}, paper(p))),
+    h("div.note", {}, h("div", {}, head), said(p), h("p.verdict", {}, p.verdict),
+      !p.text && h("div.row", {}, h("a.btn", {href: `/api/resumes/${p.id}/file`, target: "_blank", rel: "noopener", "data-name": p.file, style: "text-decoration:none"}, "Open the file"), aiButton([p], "btn.quiet")),
+      strong,
       own.length > 0 && h("ul.needs", {}, own.map(c => need(p, c))),
-      h("div.acts", {}, job.description && h("button.link", {onclick: jobText}, "Read the job description"), p.text && geminiButton([p])),
+      h("div.acts", {}, S.me.role !== "employee" && h("button.link", {onclick: swapView}, "Back to the short text"), job.description && h("button.link", {onclick: jobText}, "Read the job description"), p.text && aiButton([p])),
       p.asks.length > 0 && p.tier !== "no" && h("div.sticky", {}, h("h3", {}, `Ask ${p.name}`), h("ul", {}, p.asks.slice(0, 4).map(q => h("li", {}, q))), h("button.link", {onclick: e => copy(p.asks.join("\n"), e.target)}, "Copy the questions")),
       !looks && !localStorage.taught && p.text && !p.asks.length && h("p", {}, h("span.pen", {}, "Try this:"), " mark any words in the resume to teach me what they mean."),
       h("details.about", {open: details, ontoggle: e => details = e.target.open}, h("summary", {}, "More about this person"),
@@ -226,29 +247,47 @@ function one() {
         !looks && firm.length > 0 && [h("h3", {}, "Company rules"), h("ul.needs", {}, firm.map(c => need(p, c)))],
         p.flags.length > 0 && [h("h3", {}, "Good to know"), h("ul", {}, p.flags.map(f => h("li", {}, f))), h("p", {}, "This does not change the result.")],
         p.breakdown.length > 0 && [h("h3", {}, `Points: ${p.score} of 100`), h("p", {}, "The points only set the order inside a group."), h("table", {}, p.breakdown.map(b => h("tr", {}, h("td", {}, b.label), h("td", {}, `${b.points} of ${b.of}`)))), h("ul", {}, p.notes.map(n => h("li", {}, n)))],
-        h("p", {style: "display:flex;gap:18px;flex-wrap:wrap;margin-top:18px"}, h("a.link", {href: `/api/resumes/${p.id}/file`, target: "_blank", rel: "noopener", "data-name": p.file}, "Open the original file"),
-          !looks && h("button.link", {onclick: () => sure(`Delete the resume of ${p.name}?`, "This removes the file and its text from this app.", () => api("resumes/" + p.id, "DELETE"))}, "Delete this resume"))),
-      looks ? ceoChoice(p) : h("div.choose", {role: "group", "aria-label": "Your decision"}, Object.keys(CHOICE).map(k => h("button.c-" + HUE[k], {"aria-pressed": String(p.decision === k), onclick: guard(() => decide(p, k))}, choice(k), h("kbd", {}, `key ${CHOICE[k][0]}`))))))]
+        h("p", {style: "display:flex;gap:18px;flex-wrap:wrap;margin-top:18px"}, h("a.link", {href: `/api/resumes/${p.id}/file`, target: "_blank", rel: "noopener", "data-name": p.file}, "Open the original file"), !job.filled && h("button.link", {onclick: () => wrong(p)}, "This result is wrong"),
+          !looks && !onList && h("button.link", {onclick: () => sure(`Delete the resume of ${p.name}?`, "This removes the file and its text from this app.", () => api("resumes/" + p.id, "DELETE"))}, "Delete this resume"))),
+      choices(p)))]
 }
-// The CEO answers with one tap. HR and the employee who sent the person see it.
-function ceoChoice(p) {
-  const arrow = (n, text, label) => people.length > 1 && h("button.arrow", {"aria-label": label, onclick: () => step(n)}, text)
-  if (S.me.role !== "viewer") return people.length > 1 && h("div.choose.two", {}, h("button", {onclick: () => step(-1)}, "Back"), h("button", {onclick: () => step(1)}, "Next person"))
-  return h("div.choose.ceo", {role: "group", "aria-label": "Your answer"}, arrow(-1, "‹", "Person before"), h("button.c-no", {"aria-pressed": String(p.answer?.value === "pass"), onclick: () => passOn(p)}, "Not this one"),
-    h("button.c-yes", {"aria-pressed": String(p.answer?.value === "meet"), onclick: guard(() => tellHR(p, p.answer?.value === "meet" ? null : "meet"))}, "I want to meet"), arrow(1, "›", "Next person"))
+// What the others said about a person on the shortlist.
+const said = p => p.turn && h("ul.opinions", {}, ["check", "ceo", "hr"].map(step => p.opinions[step]).map((o, i) => o && h("li", {}, h("span.pen.c-" + MOOD[o.value], {}, i ? {...MEET, invited: "Invited", out: "Off the list"}[o.value] : CHECK[o.value]), ` ${o.name}${o.note ? `: “${o.note}”` : ""}`)), h("li.now", {}, WAITS[p.turn] + "."))
+// The buttons of the person whose turn it is.
+function choices(p) {
+  if (job.filled) return
+  const button = (hue, text, act, on, key) => h("button.c-" + hue, {"aria-pressed": String(!!on), onclick: guard(act)}, text, key && h("kbd", {}, key)), arrow = (n, text, label) => people.length > 1 && h("button.arrow", {"aria-label": label, onclick: () => step(n)}, text)
+  const row = (label, ...kids) => h("div.choose.ends", {role: "group", "aria-label": label}, arrow(-1, "‹", "Person before"), kids, arrow(1, "›", "Next person")), now = s => p.opinions[s]?.value
+  if (!onList && !looks) return h("div.choose", {role: "group", "aria-label": "Your decision"}, Object.keys(CHOICE).map(k => button(HUE[k], choice(k), () => decide(p, k), p.decision === k, `key ${CHOICE[k][0]}`)))
+  if (!onList) return row("Your choice", button("yes", p.decision === "shortlist" ? "On the shortlist" : "Put on the shortlist", () => p.decision === "shortlist" ? go(job.id, "-list") : putOnList(p), p.decision === "shortlist"))
+  if (looks) return row("Your answer", button("no", MEET.pass, () => passOn(p), now("ceo") === "pass"), button("yes", MEET.meet, () => opine(p, "ceo", now("ceo") === "meet" ? null : "meet"), now("ceo") === "meet"))
+  if (!isHR()) {
+    const why = h("input", {type: "text", id: "tech", autocomplete: "off", value: p.opinions.check?.note || "", placeholder: "One sentence for HR and the CEO", "aria-label": "Your note about the technical details"})
+    return h("div.verdict-box", {}, why, h("div.choose", {role: "group", "aria-label": "Your technical check"}, ["no", "unsure", "good"].map(v => button(MOOD[v], CHECK[v], () => opine(p, "check", v, why.value), now("check") === v))))
+  }
+  const off = button("no", now("hr") === "out" ? "Put back on the list" : "Take off the list", () => opine(p, "hr", now("hr") === "out" ? null : "out"))
+  return row("Your step", off, p.turn === "check" ? button("few", "Skip the technical check", () => opine(p, "check", "skip")) : p.turn === "invite" ? button("yes", "Invite", () => message(p, "invite")) : p.turn === "invited" ? button("yes", "Invited", () => message(p, "invite"), true) : p.turn === "stopped" && button("few", "Write a polite no", () => message(p, "no")))
 }
-async function tellHR(p, value, note = "") {
-  const before = p.answer
-  await api(`resumes/${p.id}/answer`, "POST", {value, note})
-  const after = value && people.find(q => q !== p && !q.answer)
-  if (after) open = after.id
-  await refresh(); scrollTo(0, 0)
-  tell(value ? `HR sees it now: ${value === "meet" ? `you want to meet ${p.name}` : `not ${p.name}`}.` : `Your answer about ${p.name} is taken back.`, "Undo", guard(async () => { await api(`resumes/${p.id}/answer`, "POST", {value: before?.value ?? null, note: before?.note || ""}); open = p.id; await refresh() }))
+// One step on the shortlist. The next step starts by itself, and the next person comes.
+async function opine(p, what, value, note = "") {
+  const before = p.opinions[what], mine = p.turn === myTurn()
+  await api(`resumes/${p.id}/opinion`, "POST", {step: what, value, note})
+  if (view === "one" && value && mine) open = people.find(q => q !== p && q.turn === myTurn())?.id ?? null
+  unfold = null; await refresh(); if (view === "one") scrollTo(0, 0)
+  const text = !value ? "taken back" : {good: "technically good. Now the CEO decides", unsure: "not sure. The CEO reads your note", no: "not strong enough. HR and the CEO see it", skip: "no check needed. Now the CEO decides", meet: "you want to meet this person. HR invites", pass: "not this one. HR sees it", invited: "invited", out: "off the list"}[value]
+  tell(`${p.name}: ${text}.`, "Undo", guard(async () => { await api(`resumes/${p.id}/opinion`, "POST", {step: what, value: before?.value ?? null, note: before?.note || ""}); open = p.id; await refresh() }))
+}
+// The CEO puts a person on the shortlist.
+async function putOnList(p) {
+  await api(`resumes/${p.id}/decide`, "POST", {decision: "shortlist"})
+  if (view === "one") open = people.find(q => q !== p && waitsForMe(q))?.id ?? p.id
+  await refresh()
+  tell(`${p.name} is on the shortlist. The technical check starts.`, "Undo", guard(async () => { await api(`resumes/${p.id}/decide`, "POST", {decision: null}); open = p.id; await refresh() }))
 }
 function passOn(p) {
-  if (p.answer?.value === "pass") return guard(() => tellHR(p, null))()
+  if (p.opinions.ceo?.value === "pass") return opine(p, "ceo", null)
   const why = h("input", {type: "text", id: "why", autocomplete: "off", placeholder: "For example: more experience with key accounts"})
-  box(h("h2", {}, `Not ${p.name}?`), h("p", {}, "HR reads your answer."), h("label.f", {htmlFor: "why"}, "Why? A few words help HR to find the right person"), why, foot("Tell HR", async () => { await tellHR(p, "pass", why.value); close() }))
+  box(h("h2", {}, `Not ${p.name}?`), h("p", {}, "HR and the technical colleague read your answer."), h("label.f", {htmlFor: "why"}, "Why? A few words help HR to find the right person"), why, foot("Say it", async () => { await opine(p, "ceo", "pass", why.value); close() }))
   why.addEventListener("keydown", e => { if (e.key === "Enter" && !composing(e)) $("box").querySelector(".go").click() })
 }
 const step = n => { const i = people.findIndex(p => p.id === open); if (people.length) show(people[(i + n + people.length) % people.length].id) }
@@ -266,16 +305,17 @@ async function decide(p, what) {
     draw(); scrollTo(0, 0)
     $("sheet")?.animate(calm() ? [] : [{transform: "scale(.96) translateY(16px)"}, {}], {duration: 260, easing: "cubic-bezier(.2,.9,.3,1.2)"})
     $("name")?.focus({preventScroll: true})
-    tell({shortlist: S.me.role === "employee" ? `${p.name} is with HR now.` : `${p.name} is on the shortlist. The CEO can see this resume.`, ask: `${p.name}: ask first.`, no: `${p.name}: not now.`}[what], "Undo", guard(async () => {
+    tell({shortlist: `${p.name} is on the shortlist. The technical check starts.`, ask: `${p.name}: ask first.`, no: `${p.name}: not now.`}[what], "Undo", guard(async () => {
       await api(`resumes/${p.id}/decide`, "POST", {decision: before}); open = p.id; await refresh()
-    }))
+    }), false, surprise(p, what))
   } catch (e) { draw(); throw e } finally { busy = false }  // the paper comes back when the choice was not saved
 }
 function finished() {
-  const n = k => people.filter(p => p.decision === k).length, more = S.jobs.find(j => j.id !== job.id && !j.filled && j.waiting)
-  const line = (i, hue, count, text) => count > 0 && h("li", {}, h(`span.pen.c-${hue}`, {style: `--i:${i}`}, `${count} ${text}`))
-  return h("section.done", {}, rest(), h("h1", {}, "Your desk is clear."), h("ul", {}, line(0, "yes", n("shortlist"), S.me.role === "employee" ? "sent to HR" : "on the shortlist"), line(1, "ask", n("ask"), "to call first"), line(2, "no", n("no"), "not now")),
-    h("div.row", {}, more && h("button.btn.big", {onclick: guard(() => go(more.id))}, `Next: ${more.title}`), h("button.btn.big" + (more ? ".quiet" : ""), {onclick: guard(() => go(job.id, true))}, "See all people"), !more && h("button.btn.big.quiet", {onclick: guard(() => go())}, "Home")))
+  const n = k => people.filter(p => (onList ? p.turn : p.decision) === k).length, key = isHR() || !onList ? "waiting" : myTurn(), more = S.jobs.find(j => j.id !== job.id && !j.filled && j[key])
+  const line = (i, hue, count, text) => count > 0 && h("li", {}, h(`span.pen.c-${hue}`, {style: `--i:${i}`}, `${count} ${text}`)), whole = h("button.btn.big" + (more ? ".quiet" : ""), {onclick: guard(() => go(job.id, onList ? "-list" : "-all"))}, onList ? "See the shortlist" : "See all people")
+  return h("section.done", {}, rest(), h("h1", {}, onList ? "Nobody waits for you." : "Your desk is clear."),
+    h("ul", {}, onList ? [line(0, "ask", n("check"), "in the technical check"), line(1, "ask", n("ceo"), "wait for the CEO"), line(2, "yes", n("invite") + n("invited"), "to meet"), line(3, "no", n("stopped"), "stopped")] : [line(0, "yes", n("shortlist"), "on the shortlist"), line(1, "ask", n("ask"), "to call first"), line(2, "no", n("no"), "not now")]),
+    h("div.row", {}, more && h("button.btn.big", {onclick: guard(() => go(more.id, key === "waiting" ? "" : "-next"))}, `Next: ${more.title}`), whole, !more && h("button.btn.big.quiet", {onclick: guard(() => go())}, "Home")))
 }
 
 // ---------- changes of a job ----------
@@ -296,9 +336,9 @@ function jobText() {
     await putRules({read_again: true}, r => hints = {job: job.id, lines: r.unused})
     close(); tell("I read the needs again. Look at them before you share them.")
   })
-  box(h("h2", {}, "Job description"), h("p", {}, job.title), h("label.f", {htmlFor: "jx"}, isHR() ? "Everybody can read this" : "Everybody can read this. HR or the CEO says yes to a change"), text, !isHR() && [h("label.f", {htmlFor: "jw"}, "Why do you want to change it?"), why],
+  box(h("h2", {}, "Job description"), h("p", {}, job.title), h("label.f", {htmlFor: "jx"}, isHR() ? "Everybody can read this" : "Everybody can read this. HR says yes to a change"), text, !isHR() && [h("label.f", {htmlFor: "jw"}, "Why do you want to change it?"), why],
     isHR() ? foot("Save", async () => { await putJob({description: text.value}); close(); tell("The job description is saved.") }, h("button.btn.pale.away", {title: "First only you see the new needs", onclick: again}, "Read the needs again"))
-      : foot("Ask for the change", async () => { await api("requests", "POST", {job: job.id, change: {description: text.value}, note: why.value}); close(); await refresh(); tell("HR and the CEO see your request now.") }))
+      : foot("Ask for the change", async () => { await api("requests", "POST", {job: job.id, change: {description: text.value}, note: why.value}); close(); await refresh(); tell("HR sees your request now.") }))
 }
 
 // ---------- teach: mark words in the resume ----------
@@ -314,12 +354,11 @@ document.addEventListener("pointerup", () => setTimeout(() => {
   $("pen").style.top = scrollY + r.bottom + 10 + "px"
 }))
 async function learn(label, word) {
-  const send = forget => api("words", "POST", {label, word, forget})
-  await send(false)
+  const r = await api("words", "POST", {label, word})
   localStorage.taught = 1
   getSelection().removeAllRanges()
   await refresh()
-  tell(`I learned it. “${word}” counts as ${label} in all your resumes.`, "Undo", guard(async () => { await send(true); await refresh() }))
+  tell(r.done ? `“${word}” counts as ${label} now, for everybody.` : `I learned it: “${word}” counts as ${label} in your results.`, "Undo", guard(async () => { await api("words", "POST", {label, word, forget: true}); await refresh() }), false, r.done ? null : [S.asks ? "Everybody shall have it" : "For everybody", guard(() => shareWords({[label]: [word]}))])
 }
 
 // ---------- sign in ----------
@@ -361,7 +400,7 @@ const foot = (label, act, ...left) => h("div.foot", {}, left, h("button.btn.pale
 const offices = now => { const all = [...S.company.offices, "Regional"]; return h("div.pick", {role: "radiogroup", "aria-label": "Place"}, [...all, ...(now && !all.includes(now) ? [now] : [])].map(o => h("label", {}, h("input", {type: "radio", name: "place", value: o, checked: o === now}), o))) }
 const placeOf = el => el.querySelector(":checked")?.value || ""
 function newJob() {
-  const mine = S.me.role === "employee", field = (id, extra) => h("input", {type: "text", id, autocomplete: "off", ...extra})
+  const mine = !isHR(), field = (id, extra) => h("input", {type: "text", id, autocomplete: "off", ...extra})
   const title = field("jt", {placeholder: "For example: Sales Operations Executive"}), team = field("je", {placeholder: "I fill this in if you leave it empty"}), many = h("input", {type: "number", id: "jn", min: 1, max: 999, value: 1}), place = offices(), why = field("jw", {placeholder: "For example: two people leave in March"})
   const text = h("textarea", {id: "jd", placeholder: "Paste the job description here. Or write one line: Buyer, Singapore, 2 to 5 years, must have Excel and procurement, nice to have Mandarin"}), file = h("input", {type: "file", accept: ".pdf,.docx,.txt", id: "jdf"})
   box(h("h2", {}, mine ? "Ask for a new job" : "New job"), h("p", {}, "A title or a job description is enough. I read the needs out of the text, and you can change them after."),
@@ -371,8 +410,8 @@ function newJob() {
       const f = new FormData(); for (const [k, v] of Object.entries({text: text.value, title: title.value, positions: many.value || 1, department: team.value, place: placeOf(place), note: why.value})) f.append(k, v)
       if (file.files[0]) f.append("file", file.files[0])
       const j = await api("jobs", "POST", f); close()
-      if (j.asked) { await go(); return tell("HR and the CEO see your request now. You find the answer here.") }
-      await go(j.id, true); hints = {job: j.id, lines: j.unused}; draw()
+      if (j.asked) { await go(); return tell("HR sees your request now. You find the answer here.") }
+      await go(j.id, "-all"); hints = {job: j.id, lines: j.unused}; draw()
       tell(j.criteria.length ? "This is what I read in your text. Click a need to change it." : "I found no clear needs in the text. Choose from the ideas, or use +.")
     }))
 }
@@ -397,17 +436,19 @@ function editCriterion(i) {
       h("button.btn.pale.away", {onclick: guard(async () => { await putRules({criteria: job.criteria.filter((_, n) => n !== i)}); close() })}, "Remove")))
 }
 function companyRules() {
-  const c = S.company, ticks = (all, on) => h("div.pick", {}, all.map(x => h("label", {}, h("input", {type: "checkbox", value: x, checked: on.includes(x)}), x)))
+  const c = S.company, ticks = (all, on) => h("div.pick", {}, all.map(x => h("label", {}, h("input", {type: "checkbox", value: x, checked: on.includes(x)}), x))), why = h("input", {type: "text", id: "why", autocomplete: "off"})
   const places = ticks(S.places, c.places), written = ticks(["English", "Chinese"], c.written_in), speaks = ticks(S.languages, c.speaks), got = el => [...el.querySelectorAll(":checked")].map(x => x.value)
   const edu = h("select", {id: "edu"}, [[1, "Secondary school"], [2, "Diploma"], [3, "Degree"], [4, "Master's degree"]].map(([v, t]) => h("option", {value: v, selected: v === c.education}, t)))
   box(h("h2", {}, "Company rules"), h("p", {}, "These rules apply to every job. Location means where the person lives now, not nationality."),
     h("label.f", {}, "The person lives in"), places, h("label.f", {}, "The resume is written in"), written, h("label.f", {htmlFor: "edu"}, "Lowest education"), edu, h("label.f", {}, "The person speaks and writes all of these"), speaks,
-    foot("Save", async () => { await api("company", "PUT", {places: got(places), written_in: got(written), education: +edu.value, speaks: got(speaks)}); await refresh(); close() }))
+    S.asks && [h("label.f", {htmlFor: "why"}, `Why? ${asked()} says yes or no after the first resume is here`), why],
+    foot("Save", async () => { const r = await api("company?note=" + encodeURIComponent(why.value), "PUT", {places: got(places), written_in: got(written), education: +edu.value, speaks: got(speaks)}); await refresh(); close(); tell(r.done ? "The company rules are saved. They work for everybody." : `${asked()} sees your request now. Until the yes, the old rules work.`) }))
 }
+const asked = () => S.asks === "CEO" ? "The CEO" : "HR"
 function jobSettings() {
   const hr = isHR(), title = h("input", {type: "text", id: "jt", value: job.title}), team = h("input", {type: "text", id: "je", value: job.department}), place = offices(job.place), why = h("input", {type: "text", id: "jw", autocomplete: "off"}), number = (id, value, min) => h("input", {type: "number", id, value, min, max: 999})
   const positions = number("jp", job.positions, 1), hired = number("jh", job.hired, 0)
-  box(h("h2", {}, "Job details"), h("p", {}, `Made by ${job.creator === S.me.id ? "you" : job.creator_name || "a person who left"}. ${hr ? "A change works for everybody." : "HR or the CEO says yes to a change."} Your resumes and results stay private.`), h("label.f", {htmlFor: "jt"}, "Job title"), title,
+  box(h("h2", {}, "Job details"), h("p", {}, `Made by ${job.creator === S.me.id ? "you" : job.creator_name || "a person who left"}. ${hr ? "A change works for everybody." : "HR says yes to a change."} Resumes stay on the desk of their owner, until somebody puts them on the shortlist.`), h("label.f", {htmlFor: "jt"}, "Job title"), title,
     h("label.f", {}, "Place"), place, h("label.f", {htmlFor: "je"}, "Department"), team,
     h("div.two-up", {}, h("div", {}, h("label.f", {htmlFor: "jp"}, "Number of positions"), positions), hr && h("div", {}, h("label.f", {htmlFor: "jh"}, "Positions filled"), hired)),
     !hr && [h("label.f", {htmlFor: "jw"}, "Why do you want to change it?"), why],
@@ -415,22 +456,22 @@ function jobSettings() {
     page.history.length > 0 && h("details.history", {}, h("summary", {}, "What happened with this job"), h("ul", {}, page.history.map(x => h("li", {}, h("b", {}, x.what), h("small", {}, `${x.name}, ${x.at.slice(0, 16).replace("T", " ")}`))))),
     foot(hr ? "Save" : "Ask for the change", async () => {
       const change = {title: title.value, department: team.value, place: placeOf(place), positions: +positions.value}
-      if (!hr) { await api("requests", "POST", {job: job.id, change, note: why.value}); close(); await refresh(); return tell("HR and the CEO see your request now.") }
+      if (!hr) { await api("requests", "POST", {job: job.id, change, note: why.value}); close(); await refresh(); return tell("HR sees your request now.") }
       await putJob({...change, hired: +hired.value})
       job.hired === job.positions ? archive() : close()
     },
-      hr && h("button.btn.pale.away", {onclick: guard(async () => { const j = await api(`jobs/${job.id}/copy`, "POST"); close(); await go(j.id, true) })}, "Copy job"),
+      hr && h("button.btn.pale.away", {onclick: guard(async () => { const j = await api(`jobs/${job.id}/copy`, "POST"); close(); await go(j.id, "-all") })}, "Copy job"),
       hr && h("button.btn.pale", {onclick: job.hired === job.positions ? archive : closeJob}, "Close this job")))
 }
 // Nobody deletes a job. A job that nobody needs goes to the archive too, with an honest reason.
 function closeJob() {
   const why = h("div.pick", {}, Object.entries(S.reasons).filter(([k]) => k).map(([k, t], i) => h("label", {}, h("input", {type: "radio", name: "why", value: k, checked: !i}), t[0].toUpperCase() + t.slice(1))))
-  box(h("h2", {}, `Close “${job.title}”?`), h("p", {}, "The job goes to the archive. The results stay, and HR can open it again. The CEO no longer sees its shortlist."), h("label.f", {}, "Why"), why,
+  box(h("h2", {}, `Close “${job.title}”?`), h("p", {}, "The job goes to the archive. The results stay, and HR can open it again. Nobody sees its shortlist any more."), h("label.f", {}, "Why"), why,
     foot("Close this job", async () => { await fill(true, why.querySelector(":checked").value); close(); await go() }))
 }
 const ask4 = (title, text, label, act) => box(h("h2", {}, title), h("p", {}, text), foot(label, async () => { await act(); close(); await refresh() }))
 const sure = (title, text, act) => ask4(title, text, "Delete", act)
-const archive = () => ask4(`All positions are filled. Move “${job.title}” to the archive?`, "The results stay, and HR can open the job again. Management no longer sees its shortlist.", "Move to archive", async () => { await fill(true); go() })
+const archive = () => ask4(`All positions are filled. Move “${job.title}” to the archive?`, "The results stay, and HR can open the job again. Nobody sees its shortlist any more.", "Move to archive", async () => { await fill(true); go() })
 const fill = (filled, reason = "") => api(`jobs/${job.id}/filled`, "POST", {filled, reason})
 
 // ---------- accounts ----------
@@ -503,7 +544,7 @@ const upload = guard(async files => {
   if (!job) return tell("Open a job first. Then drop the resumes there.")
   if (job.filled) return tell("This job is in the archive. Open it again first.")
   if (reading) return tell("I still read the last files. Please wait a moment.", null, null, true)
-  const to = job, sum = {added: 0, same: 0, refused: []}, here = () => job?.id === to.id && !looks
+  const to = job, sum = {added: 0, same: 0, refused: []}, here = () => job?.id === to.id && !looks && !onList
   reading = {job: to.id}
   try {
     for (let i = 0; i < files.length; i += 6) {  // small groups: the numbers move, and nobody waits long
@@ -513,7 +554,7 @@ const upload = guard(async files => {
       const r = await api(`jobs/${to.id}/resumes`, "POST", f)
       sum.added += r.added; sum.same += r.same; sum.refused.push(...r.refused)
     }
-  } catch (e) { throw new Error(`${e.message} ${sum.added + sum.same} of ${files.length} files are read. Add the others again.`) } finally { reading = null; if (here() && !$("box").open) await (sum.added ? go(to.id, true) : refresh()) }  // new resumes: show the results
+  } catch (e) { throw new Error(`${e.message} ${sum.added + sum.same} of ${files.length} files are read. Add the others again.`) } finally { reading = null; if (here() && !$("box").open) await (sum.added ? go(to.id, "-all") : refresh()) }  // new resumes: show the results
   tell([sum.added && `${plural(sum.added, "resume")} added to ${to.title}${sum.added > 1 ? ", the best one first" : ""}.`, sum.same && `${plural(sum.same, "file is", "files are")} already here.`, sum.refused.length && `Not added: ${sum.refused.slice(0, 5).join(", ")}${sum.refused.length > 5 ? ` and ${sum.refused.length - 5} more` : ""}. Use PDF or Word files up to 15 MB.`].filter(Boolean).join(" "))
 })
 // People also drop a whole folder.
@@ -532,7 +573,7 @@ addEventListener("drop", e => { e.preventDefault(); drag = 0; document.body.clas
 // One letter is a choice. Several letters are a word that somebody types by mistake: nothing happens.
 let letter = 0, typed = 0
 addEventListener("keydown", e => {
-  if (view !== "one" || !job || $("box").open || e.ctrlKey || e.metaKey || e.altKey || e.repeat || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return
+  if (view !== "one" || !job || onList || $("box").open || e.ctrlKey || e.metaKey || e.altKey || e.repeat || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return
   const p = people.find(p => p.id === open), pick = {n: "no", a: "ask", s: "shortlist"}[e.key.toLowerCase()]
   if (e.key === "ArrowRight" || e.key === "ArrowLeft") step(e.key === "ArrowRight" ? 1 : -1)
   else if (/^[a-z]$/i.test(e.key)) {
@@ -544,17 +585,17 @@ addEventListener("keydown", e => {
 addEventListener("popstate", guard(arrive))
 addEventListener("click", e => { const a = e.target.closest?.('a[href^="#"]'); if (a) { e.preventDefault(); history.pushState(null, "", a.getAttribute("href")); guard(arrive)() } })
 // New resumes come by email or from the folder, also when this page is behind another window.
-const toRead = s => s.jobs.reduce((n, j) => n + (j.filled ? 0 : j.waiting), 0) + (s.loose?.length || 0)
+const toRead = s => { const turn = {viewer: "ceo", employee: "check"}[s.me.role] || "invite"; return s.jobs.reduce((n, j) => n + (j.filled ? 0 : j.waiting + j[turn]), 0) + (s.loose?.length || 0) }
 let known = 0
 function announce(n) {
-  const text = looks ? `${plural(n, "new person", "new people")} to meet.` : `${plural(n, "new resume")} on your desk.`
+  const text = looks ? `${plural(n, "new person", "new people")} to meet.` : `${n === 1 ? "Something new waits" : n + " new things wait"} for you.`
   tell(text, "Show", guard(() => go()))
   if (document.hidden && self.Notification?.permission === "granted") new Notification("Resume desk", {body: text}).onclick = guard(async () => { focus(); await go() })
 }
 setInterval(async () => {
   if (!S || view === "who") return
   try {
-    const s = await api("state"), sum = x => x.jobs.map(j => `${j.id} ${j.count} ${j.asking} ${j.listed} ${j.hired} ${j.positions} ${j.answered} ${j.meet}`).join() + (x.loose?.length || 0) + x.requests.map(r => r.id + r.state), more = toRead(s) - known
+    const s = await api("state"), sum = x => x.jobs.map(j => `${j.id} ${j.count} ${j.asking} ${j.listed} ${j.hired} ${j.positions} ${j.check} ${j.ceo} ${j.invite} ${j.invited}`).join() + (x.loose?.length || 0) + x.requests.map(r => r.id + r.state), more = toRead(s) - known
     known = toRead(s)
     document.title = known ? `(${known}) Resume desk` : "Resume desk"
     const idle = () => !$("box").open && !busy && !reading && getSelection().isCollapsed && !$("say")?.value && !/SELECT|INPUT/.test(document.activeElement?.tagName)
