@@ -38,7 +38,7 @@ def build() -> None:
     html = (static / "index.html").read_text("utf-8")
     html = swap(html, "<body>\n", "<body>\n" + BOOT)
     html = swap(html, '<script src="static/desk.js">', '<script src="boot.js"></script>\n<script src="static/desk.js">')
-    html = swap(html, "<title>Resume desk</title>\n", '<title>Resume desk</title>\n<meta name="claude:search" content="A hiring tool that sorts resumes for a job. A person writes the job needs, adds PDF or Word resumes, and reads one resume at a time with the proof highlighted, then chooses shortlist, ask first or not now. Also known as a resume screener or applicant filter.">\n')
+    html = swap(html, "<title>Resume desk</title>\n", '<title>Resume desk</title>\n<meta name="claude:search" content="A hiring tool that sorts resumes for a job, with one view for an employee, one for HR and one for the CEO. A person writes the job needs, adds PDF or Word resumes, sees a table with the reason for each result, and reads one resume at a time with the proof highlighted. Good people go from the employee to HR to the CEO. Also known as a resume screener or applicant filter.">\n')
     (OUT / "index.html").write_text(html, "utf-8")
     (OUT / "static").mkdir()
     for name in ("desk.js", "people.js", "profiles.js", "guide.js"):
